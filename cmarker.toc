@@ -2,7 +2,7 @@
 ## Title: CharacterMarker
 ## Notes: Arrow below your chareacter
 ## Author: tú
-## Version: 1.0.2
+## Version: 1.0.3
 ## SavedVariables: CharacterMarkerDB
 ## IconTexture: Interface\Icons\misc_arrowdown
 ## Category: Combat
