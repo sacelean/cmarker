@@ -1,8 +1,8 @@
 ## Interface: 120001
 ## Title: cmarker
 ## Notes: Arrow below your chareacter
-## Author: tú
-## Version: 1.0.4
+## Author: sacelean
+## Version: 1.0.5
 ## SavedVariables: CharacterMarkerDB
 ## IconAtlas: CovenantSanctum-Renown-Arrow-Depressed
 ## Category: Combat
