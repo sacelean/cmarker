@@ -1,8 +1,8 @@
 ## Interface: 120001
 ## Title: CharacterMarker
-## Notes: Flecha bajo el personaje con color de clase (Midnight 12.0.1)
+## Notes: Arrow below your chareacter
 ## Author: tú
-## Version: 2.0
+## Version: 1.0.2
 ## SavedVariables: CharacterMarkerDB
 ## IconTexture: Interface\Icons\misc_arrowdown
 

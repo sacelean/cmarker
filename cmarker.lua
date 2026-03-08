@@ -255,12 +255,11 @@ SlashCmdList["CMARKER"] = function(input)
     else
         print("|cFF00FFFF[CMarker]|r Comandos:")
         print("  /cmarker on / off")
-        print("  /cmarker combat           (toggle solo en combate)")
-        print("  /cmarker auto             (toggle offset automatico por zoom, activo por defecto)")
+        print("  /cmarker combat           (toggle only on combate)")
+        print("  /cmarker auto             (toggle automatic offset by zoom, on by default)")
         print("  /cmarker size <10-200>    (default: "..DEFAULT_SIZE..")")
-        print("  /cmarker offset <numero>  (offset manual, desactiva auto)")
-        print("  /cmarker pos              (diagnostico)")
-        print("  /cmarker debug")
+        print("  /cmarker offset <numero>  (manual offset)")
+        print("  /cmarker pos              (diagnostic)")
         print("  /cmarker reset")
     end
 
