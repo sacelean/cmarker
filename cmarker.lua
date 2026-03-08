@@ -1,19 +1,28 @@
--- CharacterMarker 2.2 - Midnight 12.0.1 compatible
+-- CharacterMarker 2.3 - Midnight 12.0.1 compatible
 
--- ─── Defaults ────────────────────────────────────────────────────────────────
-local DEFAULT_SIZE    = 47          -- altura del icono en píxeles UI
-local DEFAULT_YOFFSET = -75      -- offset vertical desde centro (negativo = abajo)
-local ROTATION        = 3 * math.pi / 2 -- 90° a la derecha: misc_arrowdown apunta izquierda, lo giramos
+-- Defaults
+local DEFAULT_SIZE    = 47
+local DEFAULT_YOFFSET = -75
+local ROTATION        = 3 * math.pi / 2
+
+-- Calibracion de offset por zoom (curva hiperbólica: a/zoom + b)
+-- Ajustada sobre 4 puntos reales medidos en juego:
+--   zoom 27.5 -> -85.6  |  zoom 21.5 -> -104.4
+--   zoom 12.5 -> -175.0 |  zoom  6.5 -> -318.8
+local ZOOM_MIN         = 4.5   -- por debajo de este zoom el offset se fija al maximo
+local HYPERBOLA_A      = -1989.9531
+local HYPERBOLA_B      = -13.3723
 
 CharacterMarkerDB = CharacterMarkerDB or {
-    enabled = true,
-    size    = DEFAULT_SIZE,
-    yOffset = DEFAULT_YOFFSET,
-    onlyCombat  = false,
-    debug   = false,
+    enabled      = true,
+    size         = DEFAULT_SIZE,
+    yOffset      = 0,       -- delta sobre el offset automatico (0 = sin ajuste fino)
+    onlyCombat   = false,
+    autoOffset   = true,    -- ajuste automatico segun zoom de camara
+    debug        = false,
 }
 
--- ─── Colores de clase ─────────────────────────────────────────────────────────
+-- Colores de clase oficiales de WoW (valores exactos 0.0-1.0)
 local CLASS_COLORS = {
     WARRIOR     = { r=0.78, g=0.61, b=0.43 },  -- #C69B6D
     PALADIN     = { r=0.96, g=0.55, b=0.73 },  -- #F48CBA
@@ -31,12 +40,12 @@ local CLASS_COLORS = {
 }
 
 local marker = nil
+local zoomTicker = nil
 
 local function Log(...)
     if CharacterMarkerDB.debug then print("|cFF00FFFF[CMarker]|r", ...) end
 end
 
--- ─── Color de clase ───────────────────────────────────────────────────────────
 local function GetClassColor()
     local _, classToken = UnitClass("player")
     if not classToken then return 1, 1, 1 end
@@ -47,33 +56,66 @@ local function GetClassColor()
     return src.r, src.g, src.b
 end
 
--- ─── Crear marker ─────────────────────────────────────────────────────────────
+-- Calcula el offset segun el zoom actual (curva hiperbólica calibrada)
+local function CalcOffsetFromZoom()
+    local zoom = GetCameraZoom() or ZOOM_MIN
+    -- Evitar division por cero y clampear zoom minimo
+    zoom = math.max(zoom, ZOOM_MIN)
+    return HYPERBOLA_A / zoom + HYPERBOLA_B
+end
+
+local function RepositionMarker()
+    if not marker then return end
+    local offset
+    if CharacterMarkerDB.autoOffset then
+        -- offset auto por zoom + delta manual como ajuste fino
+        offset = CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0)
+    else
+        offset = CharacterMarkerDB.yOffset or DEFAULT_YOFFSET
+    end
+    marker:ClearAllPoints()
+    marker:SetPoint("CENTER", UIParent, "CENTER", 0, offset)
+    Log("offset:", offset, "zoom:", GetCameraZoom())
+end
+
+local function StartZoomTicker()
+    if zoomTicker then return end
+    -- Actualizar posicion 2 veces por segundo mientras el addon esta activo
+    zoomTicker = C_Timer.NewTicker(0.5, function()
+        if marker and marker:IsShown() and CharacterMarkerDB.autoOffset then
+            RepositionMarker()
+        end
+    end)
+end
+
+local function StopZoomTicker()
+    if zoomTicker then
+        zoomTicker:Cancel()
+        zoomTicker = nil
+    end
+end
+
 local function CreateMarker()
     if marker then return end
 
-    local db = CharacterMarkerDB
-    local h  = db.size or DEFAULT_SIZE
-    local w  = h  -- cuadrado: misc_arrowdown es un icono cuadrado
+    local h = CharacterMarkerDB.size or DEFAULT_SIZE
 
-    -- El frame es hijo de UIParent pero NO usa SetAllPoints ni constraints
-    -- Para que SetPoint funcione libremente necesita ser un frame independiente
     marker = CreateFrame("Frame", "CharacterMarkerFrame", UIParent)
-    marker:SetSize(w /2, h)
+    marker:SetSize(h / 2, h)
     marker:SetFrameStrata("BACKGROUND")
     marker:SetFrameLevel(1)
     marker:EnableMouse(false)
 
-    -- Textura directa sin SetAtlas: SetAtlas en Midnight puede forzar
-    -- el tamaño/posición del frame y sobreescribir nuestro SetPoint
     marker.tex = marker:CreateTexture(nil, "BACKGROUND")
     marker.tex:SetAllPoints(marker)
-    -- Textura original del WeakAura, con rotación 90° a la derecha para apuntar hacia abajo
+
     local atlasOk = pcall(function()
         marker.tex:SetAtlas("CovenantSanctum-Renown-Arrow-Depressed")
     end)
     if not atlasOk then
         marker.tex:SetTexture("Interface\\BUTTONS\\Arrow-Down-Up")
     end
+    marker.tex:SetDesaturated(true)
     marker.tex:SetRotation(ROTATION)
 
     local r, g, b = GetClassColor()
@@ -82,58 +124,41 @@ local function CreateMarker()
     marker:Hide()
 end
 
--- ─── Reposicionar ─────────────────────────────────────────────────────────────
--- IMPORTANTE: el SetPoint se aplica DESPUÉS de Show() porque algunos frames
--- en Midnight ignoran SetPoint mientras están ocultos
-local function RepositionMarker()
-    if not marker then return end
-    local offset = CharacterMarkerDB.yOffset
-    if offset == nil then offset = DEFAULT_YOFFSET end
-    marker:ClearAllPoints()
-    marker:SetPoint("CENTER", UIParent, "CENTER", 0, offset)
-    Log("RepositionMarker -> offset:", offset, "pos:", marker:GetLeft(), marker:GetBottom())
-end
-
--- ─── Redimensionar ────────────────────────────────────────────────────────────
 local function ResizeMarker()
     if not marker then return end
     local h = CharacterMarkerDB.size or DEFAULT_SIZE
     marker:SetSize(h / 2, h)
 end
 
--- ─── Activar ─────────────────────────────────────────────────────────────────
 local function Enable()
     if not marker then CreateMarker() end
-    -- Mostrar primero, luego posicionar (orden importante en Midnight)
     marker:Show()
     local r, g, b = GetClassColor()
     marker.tex:SetVertexColor(r, g, b, 1)
     RepositionMarker()
+    if CharacterMarkerDB.autoOffset then StartZoomTicker() end
 end
 
 local function Disable()
     if marker then marker:Hide() end
+    StopZoomTicker()
 end
 
--- ─── Eventos ─────────────────────────────────────────────────────────────────
+-- Eventos
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
-
-ev:RegisterEvent("PLAYER_REGEN_DISABLED")  -- entra en combate
-ev:RegisterEvent("PLAYER_REGEN_ENABLED")   -- sale de combate
+ev:RegisterEvent("PLAYER_REGEN_DISABLED")
+ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 
 ev:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_REGEN_DISABLED" then
-        -- Entra en combate: mostrar si el addon está habilitado
         if CharacterMarkerDB.enabled then Enable() end
 
     elseif event == "PLAYER_REGEN_ENABLED" then
-        -- Sale de combate: ocultar solo si onlyCombat está activo
         if CharacterMarkerDB.onlyCombat then Disable() end
 
     else
-        -- LOGIN / ENTERING_WORLD
         C_Timer.After(0.3, function()
             if not CharacterMarkerDB.enabled then return end
             if CharacterMarkerDB.onlyCombat and not InCombatLockdown() then
@@ -145,16 +170,14 @@ ev:SetScript("OnEvent", function(_, event)
     end
 end)
 
--- ─── Slash commands ───────────────────────────────────────────────────────────
+-- Slash commands
 SLASH_CMARKER1 = "/cmarker"
 SlashCmdList["CMARKER"] = function(input)
     local msg = (input or ""):match("^%s*(.-)%s*$"):lower()
 
     if msg == "on" then
         CharacterMarkerDB.enabled = true
-        if not CharacterMarkerDB.onlyCombat or InCombatLockdown() then
-            Enable()
-        end
+        if not CharacterMarkerDB.onlyCombat or InCombatLockdown() then Enable() end
         print("|cFF00FFFF[CMarker]|r Activado")
 
     elseif msg == "off" then
@@ -170,6 +193,16 @@ SlashCmdList["CMARKER"] = function(input)
             Enable()
         end
         print("|cFF00FFFF[CMarker]|r Solo en combate:", CharacterMarkerDB.onlyCombat and "ON" or "OFF")
+
+    elseif msg == "auto" then
+        CharacterMarkerDB.autoOffset = not CharacterMarkerDB.autoOffset
+        if CharacterMarkerDB.autoOffset then
+            StartZoomTicker()
+        else
+            StopZoomTicker()
+        end
+        RepositionMarker()
+        print("|cFF00FFFF[CMarker]|r Auto offset:", CharacterMarkerDB.autoOffset and "ON" or "OFF")
 
     elseif msg == "debug" then
         CharacterMarkerDB.debug = not CharacterMarkerDB.debug
@@ -190,25 +223,31 @@ SlashCmdList["CMARKER"] = function(input)
         if n then
             CharacterMarkerDB.yOffset = n
             RepositionMarker()
-            print("|cFF00FFFF[CMarker]|r Offset Y:", n, "(default: "..DEFAULT_YOFFSET..")")
+            if CharacterMarkerDB.autoOffset then
+                print("|cFF00FFFF[CMarker]|r Delta offset:", n, "(sumado al auto)")
+            else
+                print("|cFF00FFFF[CMarker]|r Offset Y:", n)
+            end
         else
             print("|cFF00FFFF[CMarker]|r Uso: /cmarker offset -80")
         end
 
     elseif msg == "pos" then
-        -- Diagnóstico: muestra posición actual del frame
         if marker then
-            print("|cFF00FFFF[CMarker]|r yOffset en DB:", CharacterMarkerDB.yOffset)
+            print("|cFF00FFFF[CMarker]|r autoOffset:", tostring(CharacterMarkerDB.autoOffset))
+            print("|cFF00FFFF[CMarker]|r zoom actual:", GetCameraZoom())
+            print("|cFF00FFFF[CMarker]|r offset auto:", CalcOffsetFromZoom())
+            print("|cFF00FFFF[CMarker]|r delta manual:", CharacterMarkerDB.yOffset or 0)
+            print("|cFF00FFFF[CMarker]|r offset total:", CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0))
             print("|cFF00FFFF[CMarker]|r onlyCombat:", tostring(CharacterMarkerDB.onlyCombat))
             local point, _, rpoint, x, y = marker:GetPoint(1)
             print("|cFF00FFFF[CMarker]|r GetPoint:", tostring(point), tostring(rpoint), "x="..tostring(x), "y="..tostring(y))
-            print("|cFF00FFFF[CMarker]|r IsShown:", tostring(marker:IsShown()))
         else
             print("|cFF00FFFF[CMarker]|r Marker no existe todavia")
         end
 
     elseif msg == "reset" then
-        CharacterMarkerDB = { enabled = true, size = DEFAULT_SIZE, yOffset = DEFAULT_YOFFSET, onlyCombat = false, debug = false }
+        CharacterMarkerDB = { enabled = true, size = DEFAULT_SIZE, yOffset = 0, onlyCombat = false, autoOffset = true, debug = false }
         if marker then marker:Hide(); marker = nil end
         Enable()
         print("|cFF00FFFF[CMarker]|r Config reseteada")
@@ -217,8 +256,9 @@ SlashCmdList["CMARKER"] = function(input)
         print("|cFF00FFFF[CMarker]|r Comandos:")
         print("  /cmarker on / off")
         print("  /cmarker combat           (toggle solo en combate)")
+        print("  /cmarker auto             (toggle offset automatico por zoom, activo por defecto)")
         print("  /cmarker size <10-200>    (default: "..DEFAULT_SIZE..")")
-        print("  /cmarker offset <numero>  (default: "..DEFAULT_YOFFSET..", negativo=abajo)")
+        print("  /cmarker offset <numero>  (offset manual, desactiva auto)")
         print("  /cmarker pos              (diagnostico)")
         print("  /cmarker debug")
         print("  /cmarker reset")
