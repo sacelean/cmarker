@@ -1,4 +1,4 @@
--- CharacterMarker 2.3 - Midnight 12.0.1 compatible
+-- cmarker - Midnight 12.0.1 compatible
 
 -- Defaults
 local DEFAULT_SIZE    = 47
@@ -120,9 +120,13 @@ local function CreateMarker()
     marker.tex:SetVertexColor(r, g, b, 1)
 
     marker:Hide()
+    
+    -- Actualizar referencia global
+    _G.CharacterMarkerFrame = marker
 end
 
 local function ResizeMarker()
+    if not marker then CreateMarker() end
     if not marker then return end
     local h = CharacterMarkerDB.size or DEFAULT_SIZE
     marker:SetSize(h / 2, h)
@@ -141,6 +145,24 @@ local function Disable()
     if marker then marker:Hide() end
     StopZoomTicker()
 end
+
+-- Exponer funciones globalmente para el panel de opciones
+local function GlobalEnable()
+    if not marker then CreateMarker() end
+    Enable()
+end
+
+local function GlobalDisable()
+    Disable()
+end
+
+_G["CharacterMarkerFrame_Enable"] = GlobalEnable
+_G["CharacterMarkerFrame_Disable"] = GlobalDisable
+_G["CharacterMarkerFrame_ResizeMarker"] = ResizeMarker
+_G["CharacterMarkerFrame_RepositionMarker"] = RepositionMarker
+_G["CharacterMarkerFrame_StartZoomTicker"] = StartZoomTicker
+_G["CharacterMarkerFrame_StopZoomTicker"] = StopZoomTicker
+_G["CharacterMarkerFrame_CalcOffsetFromZoom"] = CalcOffsetFromZoom
 
 -- Events
 local ev = CreateFrame("Frame")

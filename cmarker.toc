@@ -1,10 +1,10 @@
 ## Interface: 120001
-## Title: CharacterMarker
+## Title: cmarker
 ## Notes: Arrow below your chareacter
 ## Author: tú
 ## Version: 1.0.4
 ## SavedVariables: CharacterMarkerDB
-## IconTexture: Interface\Icons\misc_arrowdown
+## IconAtlas: CovenantSanctum-Renown-Arrow-Depressed
 ## Category: Combat
 ## Category-deDE: Kampf
 ## Category-esES: Combate
@@ -18,3 +18,4 @@
 ## Category-zhTW: 戰鬥
 
 cmarker.lua
+CharacterMarkerOptions.lua
