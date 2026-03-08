@@ -19,7 +19,6 @@ CharacterMarkerDB = CharacterMarkerDB or {
     yOffset      = 0,       -- delta on top of auto offset (0 = no fine tuning)
     onlyCombat   = false,
     autoOffset   = true,    -- automatic offset based on camera zoom
-    debug        = false,
 }
 
 -- Official WoW class colors (exact 0.0-1.0 values)
@@ -43,7 +42,7 @@ local marker = nil
 local zoomTicker = nil
 
 local function Log(...)
-    if CharacterMarkerDB.debug then print("|cFF00FFFF[CMarker]|r", ...) end
+    -- Debug logging disabled
 end
 
 local function GetClassColor()
@@ -224,10 +223,6 @@ SlashCmdList["CMARKER"] = function(input)
         RepositionMarker()
         print("|cFF00FFFF[CMarker]|r Auto offset:", CharacterMarkerDB.autoOffset and "ON" or "OFF")
 
-    elseif msg == "debug" then
-        CharacterMarkerDB.debug = not CharacterMarkerDB.debug
-        print("|cFF00FFFF[CMarker]|r Debug:", CharacterMarkerDB.debug and "ON" or "OFF")
-
     elseif msg:match("^size%s+%d+") then
         local n = tonumber(msg:match("%d+"))
         if n and n >= 10 and n <= 200 then
@@ -267,7 +262,7 @@ SlashCmdList["CMARKER"] = function(input)
         end
 
     elseif msg == "reset" then
-        CharacterMarkerDB = { enabled = true, size = DEFAULT_SIZE, yOffset = 0, onlyCombat = false, autoOffset = true, debug = false }
+        CharacterMarkerDB = { enabled = true, size = DEFAULT_SIZE, yOffset = 0, onlyCombat = false, autoOffset = true }
         if marker then marker:Hide(); marker = nil end
         Enable()
         print("|cFF00FFFF[CMarker]|r Settings reset to defaults")
@@ -280,7 +275,6 @@ SlashCmdList["CMARKER"] = function(input)
         print("  /cmarker size <10-200>    (default: "..DEFAULT_SIZE..")")
         print("  /cmarker offset <number>  (manual offset / delta when auto is on)")
         print("  /cmarker pos              (diagnostics)")
-        print("  /cmarker debug")
         print("  /cmarker reset")
     end
 

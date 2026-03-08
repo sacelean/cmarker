@@ -237,7 +237,6 @@ local function makeConfigPanel(name, parent)
         yOffset = CharacterMarkerDB.yOffset,
         onlyCombat = CharacterMarkerDB.onlyCombat,
         autoOffset = CharacterMarkerDB.autoOffset,
-        debug = CharacterMarkerDB.debug,
     }
     
     frame.OnCommit = function(self)
@@ -252,7 +251,6 @@ local function makeConfigPanel(name, parent)
         CharacterMarkerDB.yOffset = 0
         CharacterMarkerDB.onlyCombat = false
         CharacterMarkerDB.autoOffset = true
-        CharacterMarkerDB.debug = false
         -- Refrescar las controles
         if frame.OnRefresh then
             frame:OnRefresh()
@@ -393,7 +391,6 @@ function CreateOptionsPanel()
         CharacterMarkerDB.yOffset = 0
         CharacterMarkerDB.onlyCombat = false
         CharacterMarkerDB.autoOffset = true
-        CharacterMarkerDB.debug = false
         
         -- Actualizar los checkboxes (acceder al CheckButton interno)
         enabledCheckbox.Check:SetChecked(true)
@@ -434,66 +431,4 @@ optFrame:SetScript("OnEvent", function(self, event)
     end
 end)
 
--- ============================================================================
--- Slash Commands
--- ============================================================================
-_G["SLASH_" .. myname:upper() .. "1"] = "/cmarker"
-
-SlashCmdList[myname:upper()] = function(msg)
-    msg = msg:trim():lower()
-    
-    if msg == "" or msg == "config" then
-        if categoryID then
-            Settings.OpenToCategory(categoryID)
-        end
-    elseif msg == "on" then
-        CharacterMarkerDB.enabled = true
-        if _G.CharacterMarkerFrame_Enable then
-            _G.CharacterMarkerFrame_Enable()
-        end
-        print("|cFF00FFFF[CMarker]|r Enabled")
-    elseif msg == "off" then
-        CharacterMarkerDB.enabled = false
-        if _G.CharacterMarkerFrame_Disable then
-            _G.CharacterMarkerFrame_Disable()
-        end
-        print("|cFF00FFFF[CMarker]|r Disabled")
-    elseif msg == "combat" then
-        CharacterMarkerDB.onlyCombat = not CharacterMarkerDB.onlyCombat
-        print("|cFF00FFFF[CMarker]|r Combat only: " .. (CharacterMarkerDB.onlyCombat and "ON" or "OFF"))
-    elseif msg == "auto" then
-        CharacterMarkerDB.autoOffset = not CharacterMarkerDB.autoOffset
-        print("|cFF00FFFF[CMarker]|r Auto offset: " .. (CharacterMarkerDB.autoOffset and "ON" or "OFF"))
-    elseif msg == "pos" then
-        if _G.CharacterMarkerFrame then
-            print("|cFF00FFFF[CMarker]|r autoOffset:", tostring(CharacterMarkerDB.autoOffset))
-            print("|cFF00FFFF[CMarker]|r current zoom:", GetCameraZoom())
-            if _G.CharacterMarkerFrame_CalcOffsetFromZoom then
-                print("|cFF00FFFF[CMarker]|r auto offset:", _G.CharacterMarkerFrame_CalcOffsetFromZoom())
-                print("|cFF00FFFF[CMarker]|r total offset:", _G.CharacterMarkerFrame_CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0))
-            end
-            print("|cFF00FFFF[CMarker]|r manual delta:", CharacterMarkerDB.yOffset or 0)
-            print("|cFF00FFFF[CMarker]|r combatOnly:", tostring(CharacterMarkerDB.onlyCombat))
-            local point, _, rpoint, x, y = _G.CharacterMarkerFrame:GetPoint(1)
-            print("|cFF00FFFF[CMarker]|r GetPoint:", tostring(point), tostring(rpoint), "x="..tostring(x), "y="..tostring(y))
-        else
-            print("|cFF00FFFF[CMarker]|r Marker does not exist yet")
-        end
-    elseif msg:match("^reset") then
-        CharacterMarkerDB.enabled = true
-        CharacterMarkerDB.size = 47
-        CharacterMarkerDB.yOffset = 0
-        CharacterMarkerDB.onlyCombat = false
-        CharacterMarkerDB.autoOffset = true
-        CharacterMarkerDB.debug = false
-        print("|cFF00FFFF[CMarker]|r Settings reset to defaults")
-    else
-        print("|cFF00FFFF[CMarker]|r Commands:")
-        print("  /cmarker config         (open settings panel)")
-        print("  /cmarker on/off         (enable/disable)")
-        print("  /cmarker combat         (toggle combat only)")
-        print("  /cmarker auto           (toggle auto offset)")
-        print("  /cmarker pos            (show diagnostic info)")
-        print("  /cmarker reset          (reset to defaults)")
-    end
-end
+-- EOF
