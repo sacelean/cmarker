@@ -5,24 +5,24 @@ local DEFAULT_SIZE    = 47
 local DEFAULT_YOFFSET = -75
 local ROTATION        = 3 * math.pi / 2
 
--- Calibracion de offset por zoom (curva hiperbólica: a/zoom + b)
--- Ajustada sobre 4 puntos reales medidos en juego:
+-- Zoom offset calibration (hyperbolic curve: a/zoom + b)
+-- Fitted on 4 real in-game data points:
 --   zoom 27.5 -> -85.6  |  zoom 21.5 -> -104.4
 --   zoom 12.5 -> -175.0 |  zoom  6.5 -> -318.8
-local ZOOM_MIN         = 4.5   -- por debajo de este zoom el offset se fija al maximo
+local ZOOM_MIN         = 4.5
 local HYPERBOLA_A      = -1989.9531
 local HYPERBOLA_B      = -13.3723
 
 CharacterMarkerDB = CharacterMarkerDB or {
     enabled      = true,
     size         = DEFAULT_SIZE,
-    yOffset      = 0,       -- delta sobre el offset automatico (0 = sin ajuste fino)
+    yOffset      = 0,       -- delta on top of auto offset (0 = no fine tuning)
     onlyCombat   = false,
-    autoOffset   = true,    -- ajuste automatico segun zoom de camara
+    autoOffset   = true,    -- automatic offset based on camera zoom
     debug        = false,
 }
 
--- Colores de clase oficiales de WoW (valores exactos 0.0-1.0)
+-- Official WoW class colors (exact 0.0-1.0 values)
 local CLASS_COLORS = {
     WARRIOR     = { r=0.78, g=0.61, b=0.43 },  -- #C69B6D
     PALADIN     = { r=0.96, g=0.55, b=0.73 },  -- #F48CBA
@@ -56,10 +56,9 @@ local function GetClassColor()
     return src.r, src.g, src.b
 end
 
--- Calcula el offset segun el zoom actual (curva hiperbólica calibrada)
+-- Calculate offset based on current zoom (calibrated hyperbolic curve)
 local function CalcOffsetFromZoom()
     local zoom = GetCameraZoom() or ZOOM_MIN
-    -- Evitar division por cero y clampear zoom minimo
     zoom = math.max(zoom, ZOOM_MIN)
     return HYPERBOLA_A / zoom + HYPERBOLA_B
 end
@@ -68,7 +67,6 @@ local function RepositionMarker()
     if not marker then return end
     local offset
     if CharacterMarkerDB.autoOffset then
-        -- offset auto por zoom + delta manual como ajuste fino
         offset = CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0)
     else
         offset = CharacterMarkerDB.yOffset or DEFAULT_YOFFSET
@@ -80,7 +78,7 @@ end
 
 local function StartZoomTicker()
     if zoomTicker then return end
-    -- Actualizar posicion 2 veces por segundo mientras el addon esta activo
+    -- Update position 2 times per second while the addon is active
     zoomTicker = C_Timer.NewTicker(0.5, function()
         if marker and marker:IsShown() and CharacterMarkerDB.autoOffset then
             RepositionMarker()
@@ -144,7 +142,7 @@ local function Disable()
     StopZoomTicker()
 end
 
--- Eventos
+-- Events
 local ev = CreateFrame("Frame")
 ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -178,12 +176,12 @@ SlashCmdList["CMARKER"] = function(input)
     if msg == "on" then
         CharacterMarkerDB.enabled = true
         if not CharacterMarkerDB.onlyCombat or InCombatLockdown() then Enable() end
-        print("|cFF00FFFF[CMarker]|r Activado")
+        print("|cFF00FFFF[CMarker]|r Enabled")
 
     elseif msg == "off" then
         CharacterMarkerDB.enabled = false
         Disable()
-        print("|cFF00FFFF[CMarker]|r Desactivado")
+        print("|cFF00FFFF[CMarker]|r Disabled")
 
     elseif msg == "combat" then
         CharacterMarkerDB.onlyCombat = not CharacterMarkerDB.onlyCombat
@@ -192,7 +190,7 @@ SlashCmdList["CMARKER"] = function(input)
         elseif not CharacterMarkerDB.onlyCombat and CharacterMarkerDB.enabled then
             Enable()
         end
-        print("|cFF00FFFF[CMarker]|r Solo en combate:", CharacterMarkerDB.onlyCombat and "ON" or "OFF")
+        print("|cFF00FFFF[CMarker]|r Combat only:", CharacterMarkerDB.onlyCombat and "ON" or "OFF")
 
     elseif msg == "auto" then
         CharacterMarkerDB.autoOffset = not CharacterMarkerDB.autoOffset
@@ -213,9 +211,9 @@ SlashCmdList["CMARKER"] = function(input)
         if n and n >= 10 and n <= 200 then
             CharacterMarkerDB.size = n
             ResizeMarker()
-            print("|cFF00FFFF[CMarker]|r size:", n, "(default: "..DEFAULT_SIZE..")")
+            print("|cFF00FFFF[CMarker]|r Size:", n, "(default: "..DEFAULT_SIZE..")")
         else
-            print("|cFF00FFFF[CMarker]|r size entre 10 y 200")
+            print("|cFF00FFFF[CMarker]|r Size must be between 10 and 200")
         end
 
     elseif msg:match("^offset%s+") then
@@ -224,42 +222,43 @@ SlashCmdList["CMARKER"] = function(input)
             CharacterMarkerDB.yOffset = n
             RepositionMarker()
             if CharacterMarkerDB.autoOffset then
-                print("|cFF00FFFF[CMarker]|r Delta offset:", n, "(sumado al auto)")
+                print("|cFF00FFFF[CMarker]|r Offset delta:", n, "(added on top of auto)")
             else
-                print("|cFF00FFFF[CMarker]|r Offset Y:", n)
+                print("|cFF00FFFF[CMarker]|r Offset:", n)
             end
         else
-            print("|cFF00FFFF[CMarker]|r Uso: /cmarker offset -80")
+            print("|cFF00FFFF[CMarker]|r Usage: /cmarker offset -80")
         end
 
     elseif msg == "pos" then
         if marker then
             print("|cFF00FFFF[CMarker]|r autoOffset:", tostring(CharacterMarkerDB.autoOffset))
-            print("|cFF00FFFF[CMarker]|r zoom actual:", GetCameraZoom())
-            print("|cFF00FFFF[CMarker]|r offset auto:", CalcOffsetFromZoom())
-            print("|cFF00FFFF[CMarker]|r delta manual:", CharacterMarkerDB.yOffset or 0)
-            print("|cFF00FFFF[CMarker]|r offset total:", CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0))
-            print("|cFF00FFFF[CMarker]|r onlyCombat:", tostring(CharacterMarkerDB.onlyCombat))
+            print("|cFF00FFFF[CMarker]|r current zoom:", GetCameraZoom())
+            print("|cFF00FFFF[CMarker]|r auto offset:", CalcOffsetFromZoom())
+            print("|cFF00FFFF[CMarker]|r manual delta:", CharacterMarkerDB.yOffset or 0)
+            print("|cFF00FFFF[CMarker]|r total offset:", CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0))
+            print("|cFF00FFFF[CMarker]|r combatOnly:", tostring(CharacterMarkerDB.onlyCombat))
             local point, _, rpoint, x, y = marker:GetPoint(1)
             print("|cFF00FFFF[CMarker]|r GetPoint:", tostring(point), tostring(rpoint), "x="..tostring(x), "y="..tostring(y))
         else
-            print("|cFF00FFFF[CMarker]|r Marker no existe todavia")
+            print("|cFF00FFFF[CMarker]|r Marker does not exist yet")
         end
 
     elseif msg == "reset" then
         CharacterMarkerDB = { enabled = true, size = DEFAULT_SIZE, yOffset = 0, onlyCombat = false, autoOffset = true, debug = false }
         if marker then marker:Hide(); marker = nil end
         Enable()
-        print("|cFF00FFFF[CMarker]|r Config reseteada")
+        print("|cFF00FFFF[CMarker]|r Settings reset to defaults")
 
     else
-        print("|cFF00FFFF[CMarker]|r Comandos:")
+        print("|cFF00FFFF[CMarker]|r Commands:")
         print("  /cmarker on / off")
-        print("  /cmarker combat           (toggle only on combate)")
-        print("  /cmarker auto             (toggle automatic offset by zoom, on by default)")
+        print("  /cmarker combat           (toggle combat only mode)")
+        print("  /cmarker auto             (toggle automatic zoom-based offset, on by default)")
         print("  /cmarker size <10-200>    (default: "..DEFAULT_SIZE..")")
-        print("  /cmarker offset <numero>  (manual offset)")
-        print("  /cmarker pos              (diagnostic)")
+        print("  /cmarker offset <number>  (manual offset / delta when auto is on)")
+        print("  /cmarker pos              (diagnostics)")
+        print("  /cmarker debug")
         print("  /cmarker reset")
     end
 
