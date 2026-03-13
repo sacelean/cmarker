@@ -16,6 +16,7 @@ local HYPERBOLA_B      = -13.3723
 CharacterMarkerDB = CharacterMarkerDB or {
     enabled      = true,
     size         = DEFAULT_SIZE,
+    xOffset      = 0,       -- horizontal offset (0 = centered)
     yOffset      = 0,       -- delta on top of auto offset (0 = no fine tuning)
     onlyCombat   = false,
     autoOffset   = true,    -- automatic offset based on camera zoom
@@ -64,15 +65,16 @@ end
 
 local function RepositionMarker()
     if not marker then return end
-    local offset
+    local xOffset = CharacterMarkerDB.xOffset or 0
+    local yOffset
     if CharacterMarkerDB.autoOffset then
-        offset = CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0)
+        yOffset = CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0)
     else
-        offset = CharacterMarkerDB.yOffset or DEFAULT_YOFFSET
+        yOffset = CharacterMarkerDB.yOffset or DEFAULT_YOFFSET
     end
     marker:ClearAllPoints()
-    marker:SetPoint("CENTER", UIParent, "CENTER", 0, offset)
-    Log("offset:", offset, "zoom:", GetCameraZoom())
+    marker:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
+    Log("xOffset:", xOffset, "yOffset:", yOffset, "zoom:", GetCameraZoom())
 end
 
 local function StartZoomTicker()

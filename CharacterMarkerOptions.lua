@@ -234,6 +234,7 @@ local function makeConfigPanel(name, parent)
     local savedValues = {
         enabled = CharacterMarkerDB.enabled,
         size = CharacterMarkerDB.size,
+        xOffset = CharacterMarkerDB.xOffset,
         yOffset = CharacterMarkerDB.yOffset,
         onlyCombat = CharacterMarkerDB.onlyCombat,
         autoOffset = CharacterMarkerDB.autoOffset,
@@ -248,6 +249,7 @@ local function makeConfigPanel(name, parent)
         -- Resetear a valores por defecto
         CharacterMarkerDB.enabled = true
         CharacterMarkerDB.size = 47
+        CharacterMarkerDB.xOffset = 0
         CharacterMarkerDB.yOffset = 0
         CharacterMarkerDB.onlyCombat = false
         CharacterMarkerDB.autoOffset = true
@@ -367,6 +369,18 @@ function CreateOptionsPanel()
     )
     sizeSlider:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -4)
     
+    -- Horizontal offset slider
+    local horizontalSlider = makeSlider(
+        frame, "xOffset", "Horizontal Offset",
+        -200, 200, 1,
+        function(value)
+            return string.format("%.0f", value)
+        end,
+        refreshPosition,
+        false
+    )
+    horizontalSlider:SetPoint("TOPLEFT", sizeSlider, "BOTTOMLEFT", 0, -4)
+    
     -- Position offset slider
     local offsetSlider = makeSlider(
         frame, "yOffset", "Vertical Offset",
@@ -377,7 +391,7 @@ function CreateOptionsPanel()
         refreshPosition,
         false
     )
-    offsetSlider:SetPoint("TOPLEFT", sizeSlider, "BOTTOMLEFT", 0, -4)
+    offsetSlider:SetPoint("TOPLEFT", horizontalSlider, "BOTTOMLEFT", 0, -4)
     
     -- Reset button
     local resetBtn = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
@@ -388,6 +402,7 @@ function CreateOptionsPanel()
         -- Resetear todos los valores en la base de datos
         CharacterMarkerDB.enabled = true
         CharacterMarkerDB.size = 47
+        CharacterMarkerDB.xOffset = 0
         CharacterMarkerDB.yOffset = 0
         CharacterMarkerDB.onlyCombat = false
         CharacterMarkerDB.autoOffset = true
@@ -399,6 +414,7 @@ function CreateOptionsPanel()
         
         -- Actualizar los sliders
         sizeSlider.Slider:SetValue(47)
+        horizontalSlider.Slider:SetValue(0)
         offsetSlider.Slider:SetValue(0)
         
         -- Ejecutar los callbacks para aplicar los cambios

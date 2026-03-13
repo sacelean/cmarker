@@ -1,5 +1,5 @@
 ## Interface: 120001
-## Title: cmarker
+## Title: Cmarker
 ## Notes: Arrow below your chareacter
 ## Author: sacelean
 ## Version: 1.1.0
@@ -17,5 +17,5 @@
 ## Category-zhCN: 战斗
 ## Category-zhTW: 戰鬥
 
-cmarker.lua
+Cmarker.lua
 CharacterMarkerOptions.lua
