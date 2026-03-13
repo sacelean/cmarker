@@ -14,12 +14,14 @@ local HYPERBOLA_A      = -1989.9531
 local HYPERBOLA_B      = -13.3723
 
 CharacterMarkerDB = CharacterMarkerDB or {
-    enabled      = true,
-    size         = DEFAULT_SIZE,
-    xOffset      = 0,       -- horizontal offset (0 = centered)
-    yOffset      = 0,       -- delta on top of auto offset (0 = no fine tuning)
-    onlyCombat   = false,
-    autoOffset   = true,    -- automatic offset based on camera zoom
+    enabled         = true,
+    size            = DEFAULT_SIZE,
+    xOffset         = 0,       -- horizontal offset (0 = centered)
+    yOffset         = 0,       -- delta on top of auto offset (0 = no fine tuning)
+    onlyCombat      = false,
+    autoOffset      = true,    -- automatic offset based on camera zoom
+    useCustomColor  = false,   -- use custom color instead of class color
+    customColor     = { r=1, g=1, b=1 },  -- custom color when enabled
 }
 
 -- Official WoW class colors (exact 0.0-1.0 values)
@@ -54,6 +56,15 @@ local function GetClassColor()
              or CLASS_COLORS[classToken]
              or { r=1, g=1, b=1 }
     return src.r, src.g, src.b
+end
+
+local function GetMarkerColor()
+    if CharacterMarkerDB.useCustomColor and CharacterMarkerDB.customColor then
+        local c = CharacterMarkerDB.customColor
+        return c.r, c.g, c.b
+    else
+        return GetClassColor()
+    end
 end
 
 -- Calculate offset based on current zoom (calibrated hyperbolic curve)
@@ -117,7 +128,7 @@ local function CreateMarker()
     marker.tex:SetDesaturated(true)
     marker.tex:SetRotation(ROTATION)
 
-    local r, g, b = GetClassColor()
+    local r, g, b = GetMarkerColor()
     marker.tex:SetVertexColor(r, g, b, 1)
 
     marker:Hide()
@@ -136,7 +147,7 @@ end
 local function Enable()
     if not marker then CreateMarker() end
     marker:Show()
-    local r, g, b = GetClassColor()
+    local r, g, b = GetMarkerColor()
     marker.tex:SetVertexColor(r, g, b, 1)
     RepositionMarker()
     if CharacterMarkerDB.autoOffset then StartZoomTicker() end
@@ -157,6 +168,13 @@ local function GlobalDisable()
     Disable()
 end
 
+local function GlobalUpdateColor()
+    if marker then
+        local r, g, b = GetMarkerColor()
+        marker.tex:SetVertexColor(r, g, b, 1)
+    end
+end
+
 _G["CharacterMarkerFrame_Enable"] = GlobalEnable
 _G["CharacterMarkerFrame_Disable"] = GlobalDisable
 _G["CharacterMarkerFrame_ResizeMarker"] = ResizeMarker
@@ -164,6 +182,7 @@ _G["CharacterMarkerFrame_RepositionMarker"] = RepositionMarker
 _G["CharacterMarkerFrame_StartZoomTicker"] = StartZoomTicker
 _G["CharacterMarkerFrame_StopZoomTicker"] = StopZoomTicker
 _G["CharacterMarkerFrame_CalcOffsetFromZoom"] = CalcOffsetFromZoom
+_G["CharacterMarkerFrame_UpdateColor"] = GlobalUpdateColor
 
 -- Events
 local ev = CreateFrame("Frame")

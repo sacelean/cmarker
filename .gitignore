@@ -1,2 +1,6 @@
 .DS_Store
 *.md
+**/build/*
+**/dist/*
+**/logs/*
+**/releases/*
