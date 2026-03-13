@@ -20,6 +20,17 @@ local function makeFontString(frame, label, indented)
     return text
 end
 
+local function makeHeader(parent, text)
+    local header = CreateFrame("Frame", nil, parent)
+    header.Text = header:CreateFontString("$parentTitle", "ARTWORK", "GameFontHighlightLarge")
+    header:SetSize(400, 32)
+    local line = header:CreateTexture("$parentDivider", "ARTWORK")
+    line:SetColorTexture(1, 1, 1, 0.5) -- White with 50% transparency
+    line:SetSize(600, 1) -- Set width and height
+    line:SetPoint("TOPLEFT", header, "BOTTOMLEFT", 0, -20)
+    return header
+end
+
 local function makeTitle(parent, text)
     local title = CreateFrame("Frame", nil, parent)
     title.Text = makeFontString(title, text)
@@ -84,7 +95,7 @@ do
         check:SetPoint("LEFT", frame, "CENTER", -90, 0)
         frame.Check = check
         
-        frame.Text = makeFontString(frame, label, true)
+        frame.Text = makeFontString(frame, label, indented)
         frame:SetPoint("RIGHT", parent)
         frame:SetSize(280, 26)
         
@@ -189,7 +200,20 @@ local function makeSlider(parent, key, label, minValue, maxValue, step, formatte
             return
         end
         
+        -- Ensure value exists in DB with default value
         local value = CharacterMarkerDB[key]
+        if value == nil then
+            -- Set default value if not present
+            if key == "size" then
+                value = 47
+            elseif key == "xOffset" or key == "yOffset" then
+                value = 0
+            else
+                value = minValue
+            end
+            CharacterMarkerDB[key] = value
+        end
+        
         local steps = (step and (maxValue - minValue) / step) or 100
         
         self.Slider:SetMinMaxValues(minValue, maxValue)
@@ -261,6 +285,8 @@ local function makeConfigPanel(name, parent)
         if frame.OnRefresh then
             frame:OnRefresh()
         end
+        -- Actualizar el color picker cuando se resetea
+        UpdateColorButton()
     end
     
     frame.OnRefresh = function(self)
@@ -348,12 +374,19 @@ function CreateOptionsPanel()
     local frame, category = makeConfigPanel(myfullname)
     categoryID = category:GetID()
     
-    local title = makeTitle(frame, "cmarker Settings - CharacterMarker ")
+    local title = makeHeader(frame, "CMarker - Arrow Marker Controller")
     title:SetPoint("TOPLEFT", frame)
+    
+    -- Subtitle/version info
+    local subtitle = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    subtitle:SetJustifyH("LEFT")
+    subtitle:SetText("v1.3.0 • Keep track of your position with style")
+    subtitle:SetTextColor(0.7, 0.7, 0.7)
+    subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 20, -2)
     
     -- Crear checkboxes manualmente con callbacks específicos
     local enabledCheckbox = makeCheckbox(frame, "enabled", "Enable CharacterMarker", "Toggle the arrow marker on/off", callbackEnabled)
-    enabledCheckbox:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -4)
+    enabledCheckbox:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", -20, -10)
     
     local combatCheckbox = makeCheckbox(frame, "onlyCombat", "Combat only", "Only show marker while in combat", callbackCombatOnly)
     combatCheckbox:SetPoint("TOPLEFT", enabledCheckbox, "BOTTOMLEFT", 0, -4)
@@ -361,58 +394,160 @@ function CreateOptionsPanel()
     local autoCheckbox = makeCheckbox(frame, "autoOffset", "Auto offset (zoom-based)", "Adjust position based on camera zoom", callbackAutoOffset)
     autoCheckbox:SetPoint("TOPLEFT", combatCheckbox, "BOTTOMLEFT", 0, -4)
     
-    local customColorCheckbox = makeCheckbox(frame, "useCustomColor", "Use custom color", "Use a custom color instead of your class color", callbackCustomColor)
-    customColorCheckbox:SetPoint("TOPLEFT", autoCheckbox, "BOTTOMLEFT", 0, -4)
+    local useCustomColorCheckbox  -- Será definido después de UpdateColorButton
     
-    local last = customColorCheckbox
+    -- Placeholder for color picker frame - will be positioned after useCustomColorCheckbox is created
+    local colorPickerFrame
+    local colorPickerBtn
+    local colorPickerLabel
+    local resetColorBtn  -- Placeholder para el botón reset
     
-    -- Color picker button
-    local colorPickerFrame = CreateFrame("Frame", nil, frame)
+    -- Actualizar el botón de color
+    local function UpdateColorButton()
+        if not CharacterMarkerDB.customColor then
+            CharacterMarkerDB.customColor = { r = 1, g = 1, b = 1 }
+        end
+        
+        local r = CharacterMarkerDB.customColor.r or 1
+        local g = CharacterMarkerDB.customColor.g or 1
+        local b = CharacterMarkerDB.customColor.b or 1
+        
+        -- Actualizar la apariencia del label, botón y botón reset
+        if colorPickerLabel then
+            -- Si useCustomColor está desactivado, mostrar gris/desactivado
+            if not CharacterMarkerDB.useCustomColor then
+                colorPickerLabel:SetTextColor(0.5, 0.5, 0.5)
+            else
+                -- Si está activado, mostrar en blanco
+                colorPickerLabel:SetTextColor(1, 1, 1)
+            end
+        end
+        
+        if colorPickerBtn and colorPickerBtn.tex then
+            -- Si useCustomColor está desactivado, mostrar gris/desactivado
+            if not CharacterMarkerDB.useCustomColor then
+                colorPickerBtn.tex:SetVertexColor(0.5, 0.5, 0.5, 1)
+                colorPickerBtn:Disable()
+            else
+                -- Si está activado, mostrar el color actual
+                colorPickerBtn.tex:SetVertexColor(r, g, b, 1)
+                colorPickerBtn:Enable()
+            end
+        end
+        
+        if resetColorBtn then
+            -- También deshabilitar el botón reset
+            if not CharacterMarkerDB.useCustomColor then
+                resetColorBtn:Disable()
+            else
+                resetColorBtn:Enable()
+            end
+        end
+    end
+    -- UpdateColorButton will be called at the end after all elements are created
+    
+    -- Now create the useCustomColor checkbox with its callback that uses UpdateColorButton
+    local function callbackUseCustomColor(key, value)
+        -- Update color when toggling custom color option
+        if _G.CharacterMarkerFrame_UpdateColor then
+            _G.CharacterMarkerFrame_UpdateColor()
+        end
+        -- Update color picker button appearance
+        UpdateColorButton()
+    end
+    
+    useCustomColorCheckbox = makeCheckbox(frame, "useCustomColor", "Use Custom Color", "Enable custom color instead of class color", callbackUseCustomColor)
+    useCustomColorCheckbox:SetPoint("TOPLEFT", autoCheckbox, "BOTTOMLEFT", 0, -4)
+    local last = useCustomColorCheckbox
+    
+    -- Now create the color picker frame
+    colorPickerFrame = CreateFrame("Frame", nil, frame)
     colorPickerFrame:SetSize(280, 26)
-    colorPickerFrame:SetPoint("TOPLEFT", customColorCheckbox, "BOTTOMLEFT", 0, -4)
+    colorPickerFrame:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -4)
     
-    local colorPickerLabel = colorPickerFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    colorPickerLabel = colorPickerFrame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     colorPickerLabel:SetJustifyH("LEFT")
     colorPickerLabel:SetText("Marker Color")
-    colorPickerLabel:SetPoint("LEFT", colorPickerFrame, 52, 0)
+    colorPickerLabel:SetPoint("LEFT", colorPickerFrame, 20, 0)
     
-    local colorPickerBtn = CreateFrame("Button", nil, colorPickerFrame)
+    colorPickerBtn = CreateFrame("Button", nil, colorPickerFrame)
     colorPickerBtn:SetSize(40, 20)
     colorPickerBtn:SetPoint("LEFT", colorPickerLabel, "RIGHT", 10, 0)
     colorPickerBtn.tex = colorPickerBtn:CreateTexture(nil, "BACKGROUND")
     colorPickerBtn.tex:SetAllPoints(colorPickerBtn)
-    
-    -- Actualizar el botón de color
-    local function UpdateColorButton()
-        if CharacterMarkerDB.customColor then
-            colorPickerBtn.tex:SetColorTexture(CharacterMarkerDB.customColor.r, CharacterMarkerDB.customColor.g, CharacterMarkerDB.customColor.b)
-        end
-    end
-    UpdateColorButton()
+    colorPickerBtn.tex:SetTexture("Interface/BUTTONS/WHITE8X8")
     
     colorPickerBtn:SetScript("OnClick", function(self)
-        local r = CharacterMarkerDB.customColor.r
-        local g = CharacterMarkerDB.customColor.g
-        local b = CharacterMarkerDB.customColor.b
+        -- Ensure customColor exists
+        if not CharacterMarkerDB.customColor then
+            CharacterMarkerDB.customColor = { r = 1, g = 1, b = 1 }
+        end
         
-        ColorPickerFrame:SetupColorPickerAndShow({
-            r = r,
-            g = g,
-            b = b,
-            opacity = 1,
-            hasOpacity = false,
-            function = function()
-                local r2, g2, b2 = ColorPickerFrame:GetColorRGB()
+        local r = CharacterMarkerDB.customColor.r or 1
+        local g = CharacterMarkerDB.customColor.g or 1
+        local b = CharacterMarkerDB.customColor.b or 1
+        
+        -- Callback when color is changed
+        local function OnColorChanged()
+            local r2, g2, b2 = ColorPickerFrame:GetColorRGB()
+            if r2 and g2 and b2 then
                 CharacterMarkerDB.customColor = { r = r2, g = g2, b = b2 }
                 UpdateColorButton()
                 callbackCustomColor()
-            end,
-            opacityFunction = nil,
-            cancelFunction = nil,
+            end
+        end
+        
+        -- Callback when color picker is cancelled
+        local function OnCancel()
+            -- Restore by re-updating button from DB
+            UpdateColorButton()
+        end
+        
+        -- Show the color picker with correct parameters
+        ColorPickerFrame:SetupColorPickerAndShow({
+            swatchFunc = OnColorChanged,
+            opacityFunc = nil,
+            cancelFunc = OnCancel,
+            hasOpacity = false,
+            opacity = 1,
+            r = r,
+            g = g,
+            b = b,
         })
     end)
     
     last = colorPickerFrame
+    
+    
+    -- Reset to class color button
+    resetColorBtn = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    resetColorBtn:SetSize(140, 22)
+    resetColorBtn:SetPoint("LEFT", colorPickerFrame, "RIGHT", 20, 0)
+    resetColorBtn:SetText("Reset to Class Color")
+    resetColorBtn:SetScript("OnClick", function(self)
+        -- Get class color
+        local classR, classG, classB
+        local _, classToken = UnitClass("player")
+        if classToken then
+            local src = (CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[classToken])
+                     or (RAID_CLASS_COLORS   and RAID_CLASS_COLORS[classToken])
+            if src then
+                classR, classG, classB = src.r, src.g, src.b
+            end
+        end
+        
+        -- Fallback to white if can't get class color
+        classR = classR or 1
+        classG = classG or 1
+        classB = classB or 1
+        
+        -- Set the color
+        CharacterMarkerDB.customColor = { r = classR, g = classG, b = classB }
+        UpdateColorButton()
+        callbackCustomColor()
+    end)
+    
+    last = resetColorBtn
     
     -- Size slider
     local sizeSlider = makeSlider(
@@ -428,7 +563,7 @@ function CreateOptionsPanel()
         end,
         false
     )
-    sizeSlider:SetPoint("TOPLEFT", last, "BOTTOMLEFT", 0, -4)
+    sizeSlider:SetPoint("TOPLEFT", colorPickerFrame, "BOTTOMLEFT", 0, -20)
     
     -- Horizontal offset slider
     local horizontalSlider = makeSlider(
@@ -457,7 +592,7 @@ function CreateOptionsPanel()
     -- Reset button
     local resetBtn = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
     resetBtn:SetSize(160, 22)
-    resetBtn:SetPoint("TOPLEFT", offsetSlider, "BOTTOMLEFT", 0, -16)
+    resetBtn:SetPoint("TOPLEFT", offsetSlider, "BOTTOMLEFT", 30, -16)
     resetBtn:SetText("Reset to Defaults")
     resetBtn:SetScript("OnClick", function(self)
         -- Resetear todos los valores en la base de datos
@@ -468,13 +603,24 @@ function CreateOptionsPanel()
         CharacterMarkerDB.onlyCombat = false
         CharacterMarkerDB.autoOffset = true
         CharacterMarkerDB.useCustomColor = false
-        CharacterMarkerDB.customColor = { r=1, g=1, b=1 }
+        
+        -- Reset color to class color (white as fallback)
+        local classR, classG, classB = 1, 1, 1
+        local _, classToken = UnitClass("player")
+        if classToken then
+            local src = (CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[classToken])
+                     or (RAID_CLASS_COLORS   and RAID_CLASS_COLORS[classToken])
+            if src then
+                classR, classG, classB = src.r, src.g, src.b
+            end
+        end
+        CharacterMarkerDB.customColor = { r=classR, g=classG, b=classB }
         
         -- Actualizar los checkboxes (acceder al CheckButton interno)
         enabledCheckbox.Check:SetChecked(true)
         combatCheckbox.Check:SetChecked(false)
         autoCheckbox.Check:SetChecked(true)
-        customColorCheckbox.Check:SetChecked(false)
+        useCustomColorCheckbox.Check:SetChecked(false)
         
         -- Actualizar los sliders
         sizeSlider.Slider:SetValue(47)
@@ -497,6 +643,9 @@ function CreateOptionsPanel()
     note:SetPoint("BOTTOMLEFT", frame, 10, 10)
     note:SetTextColor(0.6, 0.8, 1)
     note:SetText("Changes are applied immediately. Use the reset button to restore defaults.")
+    
+    -- Call UpdateColorButton after all UI elements are created
+    UpdateColorButton()
 end
 
 -- ============================================================================

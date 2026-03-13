@@ -24,6 +24,18 @@ CharacterMarkerDB = CharacterMarkerDB or {
     customColor     = { r=1, g=1, b=1 },  -- custom color when enabled
 }
 
+-- Initialize missing values in database
+local function InitializeDB()
+    if CharacterMarkerDB.size == nil then CharacterMarkerDB.size = DEFAULT_SIZE end
+    if CharacterMarkerDB.xOffset == nil then CharacterMarkerDB.xOffset = 0 end
+    if CharacterMarkerDB.yOffset == nil then CharacterMarkerDB.yOffset = 0 end
+    if CharacterMarkerDB.enabled == nil then CharacterMarkerDB.enabled = true end
+    if CharacterMarkerDB.onlyCombat == nil then CharacterMarkerDB.onlyCombat = false end
+    if CharacterMarkerDB.autoOffset == nil then CharacterMarkerDB.autoOffset = true end
+    if CharacterMarkerDB.useCustomColor == nil then CharacterMarkerDB.useCustomColor = false end
+    if CharacterMarkerDB.customColor == nil then CharacterMarkerDB.customColor = { r=1, g=1, b=1 } end
+end
+
 -- Official WoW class colors (exact 0.0-1.0 values)
 local CLASS_COLORS = {
     WARRIOR     = { r=0.78, g=0.61, b=0.43 },  -- #C69B6D
@@ -51,20 +63,33 @@ end
 local function GetClassColor()
     local _, classToken = UnitClass("player")
     if not classToken then return 1, 1, 1 end
+    
     local src = (CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[classToken])
              or (RAID_CLASS_COLORS   and RAID_CLASS_COLORS[classToken])
              or CLASS_COLORS[classToken]
              or { r=1, g=1, b=1 }
-    return src.r, src.g, src.b
+    
+    -- Ensure we always return valid numbers
+    return (src.r or 1), (src.g or 1), (src.b or 1)
 end
 
 local function GetMarkerColor()
-    if CharacterMarkerDB.useCustomColor and CharacterMarkerDB.customColor then
-        local c = CharacterMarkerDB.customColor
-        return c.r, c.g, c.b
-    else
-        return GetClassColor()
+    -- Initialize DB if needed
+    if not CharacterMarkerDB.customColor then
+        CharacterMarkerDB.customColor = { r=1, g=1, b=1 }
     end
+    
+    -- Check if useCustomColor is enabled
+    if CharacterMarkerDB.useCustomColor then
+        local customC = CharacterMarkerDB.customColor
+        if customC and (customC.r or customC.g or customC.b) then
+            -- Use custom color if it's set
+            return (customC.r or 1), (customC.g or 1), (customC.b or 1)
+        end
+    end
+    
+    -- Fall back to class color
+    return GetClassColor()
 end
 
 -- Calculate offset based on current zoom (calibrated hyperbolic curve)
@@ -129,7 +154,9 @@ local function CreateMarker()
     marker.tex:SetRotation(ROTATION)
 
     local r, g, b = GetMarkerColor()
-    marker.tex:SetVertexColor(r, g, b, 1)
+    -- Ensure values are valid numbers
+    r, g, b = (r or 1), (g or 1), (b or 1)
+    marker.tex:SetVertexColor(r, g, b)
 
     marker:Hide()
     
@@ -148,7 +175,9 @@ local function Enable()
     if not marker then CreateMarker() end
     marker:Show()
     local r, g, b = GetMarkerColor()
-    marker.tex:SetVertexColor(r, g, b, 1)
+    -- Ensure values are valid numbers
+    r, g, b = (r or 1), (g or 1), (b or 1)
+    marker.tex:SetVertexColor(r, g, b)
     RepositionMarker()
     if CharacterMarkerDB.autoOffset then StartZoomTicker() end
 end
@@ -171,7 +200,9 @@ end
 local function GlobalUpdateColor()
     if marker then
         local r, g, b = GetMarkerColor()
-        marker.tex:SetVertexColor(r, g, b, 1)
+        -- Ensure values are valid numbers
+        r, g, b = (r or 1), (g or 1), (b or 1)
+        marker.tex:SetVertexColor(r, g, b)
     end
 end
 
@@ -190,8 +221,22 @@ ev:RegisterEvent("PLAYER_LOGIN")
 ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
+ev:RegisterEvent("PLAYER_LOGOUT")
 
 ev:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_LOGIN" then
+        -- Initialize database values on login
+        InitializeDB()
+        -- Update color to current class color
+        GlobalUpdateColor()
+    end
+    
+    if event == "PLAYER_LOGOUT" then
+        -- Clean up when logging out
+        if marker then marker:Hide() end
+        StopZoomTicker()
+    end
+    
     if event == "PLAYER_REGEN_DISABLED" then
         if CharacterMarkerDB.enabled then Enable() end
 
