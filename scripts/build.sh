@@ -21,11 +21,10 @@ NC='\033[0m' # No Color
 
 # Configuration
 ADDON_NAME="Cmarker"
-VERSION="1.3.0"
+VERSION=$(grep -m1 '^## Version:' "source/$ADDON_NAME.toc" | sed 's/## Version:[[:space:]]*//' | tr -d '[:space:]')
 PACKAGE_NAME="${ADDON_NAME}-${VERSION}"
 BUILD_DIR="build"
 RELEASE_DIR="releases"
-MARKDOWN_FILES=("BEST_PRACTICES_WOW_12.md" "CHANGELOG.md" "README_INSTALLATION.md" "COLOR_PICKER_UPDATE.md")
 
 ###############################################################################
 # Functions
@@ -34,8 +33,8 @@ MARKDOWN_FILES=("BEST_PRACTICES_WOW_12.md" "CHANGELOG.md" "README_INSTALLATION.m
 print_header() {
     echo -e "${BLUE}"
     echo "╔════════════════════════════════════════════════════════════════╗"
-    echo "║           CMarker - CurseForge Deployment Script              ║"
-    echo "║                       Version ${VERSION}                             ║"
+    echo "║           CMarker - CurseForge Deployment Script               ║"
+    echo "║                       Version ${VERSION}                       ║"
     echo "╚════════════════════════════════════════════════════════════════╝"
     echo -e "${NC}"
 }
@@ -124,318 +123,6 @@ create_zip() {
     print_success "ZIP file created: ${PACKAGE_NAME}.zip (${zip_size})"
 }
 
-# Generate CurseForge metadata
-generate_metadata() {
-    print_step "Generating CurseForge metadata..."
-    
-    cat > "$RELEASE_DIR/CURSEFORGE_INFO.txt" << 'EOF'
-╔════════════════════════════════════════════════════════════════╗
-║        CMarker - CurseForge Upload Information                ║
-║                    Version 1.3.0                               ║
-╚════════════════════════════════════════════════════════════════╝
-
-📋 RELEASE NOTES (for CurseForge):
-
-Version 1.3.0
-=============
-
-✨ NEW FEATURES:
-  - Custom color picker for marker
-  - Toggle between class color and custom color
-  - Horizontal position control (X axis)
-  - Vertical position control (Y axis)
-  - Size adjustment
-  - Marker visibility options
-
-🔧 IMPROVEMENTS:
-  - Better zoom-based offset calculation
-  - Improved settings panel UI
-  - Auto-offset based on camera zoom
-  - Combat-only mode
-  - Reset to defaults functionality
-
-✅ COMPATIBILITY:
-  - World of Warcraft 12.0.1+
-  - All classes supported
-  - All regions supported
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-📤 UPLOAD STEPS:
-
-1. Go to https://www.curseforge.com/wow/addons/cmarker
-2. Click "Manage Project" → "Create a Release"
-3. Fill in the fields:
-   
-   Release Type: Release
-   
-   Game Version: World of Warcraft 12.0.1
-   
-   Version Number: 1.3.0
-   
-   Release Title: Version 1.3.0 - Custom Color Picker
-   
-   Release Description:
-   ────────────────────
-   [Copy the "RELEASE NOTES" section above into the description]
-   
-4. Upload the file: Cmarker-1.3.0.zip
-5. Click "Publish"
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-🔑 CHANGELOG:
-
-v1.3.0 (2026-03-13)
-───────────────────
-- Custom color picker integrated
-- Checkbox to toggle custom vs class color
-- Color button showing selected color
-- Reset button includes color reset
-- Full SavedVariables support
-
-v1.2.0
-──────
-- Horizontal position control (X axis)
-- Improved position sliders
-
-v1.1.0
-──────
-- Initial release
-- Vertical offset control
-- Auto-offset based on zoom
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-📝 ADDON DESCRIPTION (for project page):
-
-A lightweight addon that displays an arrow marker below your 
-character, helping you keep track of your position in raids 
-and dungeons.
-
-FEATURES:
-─────────
-✓ Shows an arrow marker below your character
-✓ Automatic adjustment based on camera zoom
-✓ Customizable size, position, and color
-✓ Class color support with custom color override
-✓ Combat-only mode option
-✓ Sleek, minimal UI integration
-✓ No performance impact
-
-USAGE:
-──────
-/cmarker on|off    - Toggle marker visibility
-/cmarker reset     - Reset to defaults
-
-Interface → AddOns → CMarker - Full settings panel
-
-COMPATIBLE WITH:
-─────────────────
-World of Warcraft 12.0.1 and newer
-All classes and specs
-All dungeons and raids
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
-🎯 QA CHECKLIST (before upload):
-
-Before uploading to CurseForge, test:
-
-□ Addon loads without errors (/reload)
-□ Marker appears below character
-□ Size slider works (10-200)
-□ Horizontal offset slider works (-200 to +200)
-□ Vertical offset slider works (-200 to +200)
-□ Color picker opens and updates marker
-□ Auto-offset adjusts with camera zoom
-□ Combat-only mode works
-□ Settings persist after /reload
-□ Reset to defaults works
-□ No console errors (check with BugSack)
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-EOF
-    
-    print_success "CurseForge metadata generated"
-}
-
-# Generate upload instructions
-generate_instructions() {
-    print_step "Generating detailed instructions..."
-    
-    cat > "$RELEASE_DIR/UPLOAD_INSTRUCTIONS.md" << 'EOF'
-# CMarker - CurseForge Upload Guide
-
-## Prerequisites
-- CurseForge account with addon project access
-- The packaged ZIP file: `Cmarker-1.3.0.zip`
-
-## Step-by-Step Upload
-
-### 1. Navigate to Project Page
-```
-https://www.curseforge.com/wow/addons/cmarker
-```
-
-### 2. Go to File Management
-- Click on **"Manage Project"** (top right)
-- Select **"File Management"** from sidebar
-- Or click **"Create a Release"** button directly
-
-### 3. Create New Release
-- Click **"Create File"** or **"+ Create New Release"**
-- You'll see a form with several fields
-
-### 4. Fill in Release Details
-
-**Release Channel:**
-- Select: `Release` (not Alpha or Beta)
-
-**Game Version:**
-- Check: `World of Warcraft 12.0.1`
-- Also check: Earlier compatible versions if desired
-
-**Version Number:**
-```
-1.3.0
-```
-
-**Release Name:**
-```
-Version 1.3.0 - Custom Color Picker
-```
-or
-```
-CMarker 1.3.0
-```
-
-### 5. Add Release Description
-
-Copy and paste this into the description field:
-
-```
-Version 1.3.0 - Color Customization & Position Control
-
-✨ NEW FEATURES:
-- Custom color picker for the marker
-- Toggle between class color and custom color
-- Horizontal position adjustment (X axis)
-- Vertical position adjustment (Y axis)
-
-🔧 IMPROVEMENTS:
-- Better zoom-based offset calculation
-- Improved settings panel UI
-- Full custom color support
-
-📋 CHANGES FROM v1.2.0:
-- Added color picker button in settings
-- New "Use custom color" toggle
-- Color button showing selected color
-- Reset button now includes color reset
-
-🎮 USAGE:
-- Open: Interface → AddOns → CMarker
-- Or type: /cmarker on|off
-
-Compatible with World of Warcraft 12.0.1+
-```
-
-### 6. Upload ZIP File
-
-**Upload Section:**
-- Drag and drop `Cmarker-1.3.0.zip` into the upload area
-- Or click to browse and select the file
-- Wait for the file to upload (progress bar)
-
-### 7. Select Compatibility
-
-**Game Version:**
-- Check `World of Warcraft 12.0.1`
-- Optionally check earlier versions like 12.0.0
-
-**Module Versions:**
-- Leave empty (not required for simple addons)
-
-### 8. Review and Publish
-
-- Review all information
-- Click **"Publish"**
-- Wait for moderation (usually 10-30 minutes)
-
-## After Upload
-
-### Verify
-1. Check project page updates
-2. Download the file from CurseForge to verify
-3. Extract and test in fresh WoW installation
-
-### Monitor
-- Check comments for user feedback
-- Watch for bug reports
-- Prepare v1.4.0 if issues arise
-
-## Troubleshooting
-
-### File Won't Upload
-- Check file size (should be < 5MB)
-- Verify ZIP contains `Cmarker` folder with files
-- Try different browser or clear cache
-
-### Version Not Showing
-- Verify version number format: `1.3.0`
-- Check World of Warcraft version selection
-- Wait for moderation queue to complete
-
-### ZIP Structure
-Correct:
-```
-Cmarker-1.3.0.zip
-└── source/
-    ├── Cmarker.lua
-    ├── Cmarker.toc
-    └── CharacterMarkerOptions.lua
-```
-
-Excluded files (NOT in ZIP):
-- .DS_Store (macOS)
-- .git* (Git files)
-- .gitignore
-- .md files (documentation)
-- .vscode, .idea (IDE files)
-- __pycache__ (Python files)
-
-## Optional Enhancements
-
-### Add Screenshots
-At the bottom of the project page:
-1. Click "Manage Files" → "Upload Screenshot"
-2. Show the marker in action
-3. Show the settings panel
-
-### Update Project Description
-Edit the main project page to include:
-- Feature highlights
-- Installation instructions
-- FAQ section
-- Support contacts
-
-## Notes
-- WoW addons can take 10-30min for moderation
-- Your file must be in the correct folder structure
-- Always test on fresh WoW installation before upload
-- Keep version numbering semantic (Major.Minor.Patch)
-
----
-
-**Need Help?**
-- CurseForge Support: https://support.curseforge.com
-- WoW Addon Docs: https://www.curseforge.com/wow/addons
-EOF
-    
-    print_success "Detailed instructions generated"
-}
-
 # Create summary report
 create_summary() {
     print_step "Creating deployment summary..."
@@ -445,8 +132,8 @@ create_summary() {
     
     cat > "$RELEASE_DIR/DEPLOYMENT_SUMMARY.txt" << EOF
 ╔════════════════════════════════════════════════════════════════╗
-║            CMarker v${VERSION} - Deployment Summary           ║
-║                   $(date '+%Y-%m-%d %H:%M:%S')                   ║
+║            CMarker v${VERSION} - Deployment Summary            ║
+║                   $(date '+%Y-%m-%d %H:%M:%S')                 ║
 ╚════════════════════════════════════════════════════════════════╝
 
 ✅ DEPLOYMENT COMPLETE
@@ -504,7 +191,7 @@ final_summary() {
     echo ""
     echo -e "${GREEN}"
     echo "╔════════════════════════════════════════════════════════════════╗"
-    echo "║                  BUILD COMPLETED SUCCESSFULLY                 ║"
+    echo "║                  BUILD COMPLETED SUCCESSFULLY                  ║"
     echo "╚════════════════════════════════════════════════════════════════╝"
     echo -e "${NC}"
     echo ""
@@ -513,14 +200,10 @@ final_summary() {
     echo ""
     echo -e "${BLUE}📦 Files Ready:${NC}"
     echo "   • ${PACKAGE_NAME}.zip                (UPLOAD THIS TO CURSEFORGE)"
-    echo "   • CURSEFORGE_INFO.txt               (Release notes & info)"
-    echo "   • UPLOAD_INSTRUCTIONS.md            (Step-by-step guide)"
     echo "   • DEPLOYMENT_SUMMARY.txt            (This summary)"
     echo ""
     echo -e "${BLUE}🚀 Next Step:${NC}"
-    echo "   1. Open UPLOAD_INSTRUCTIONS.md"
-    echo "   2. Follow the step-by-step guide"
-    echo "   3. Upload ${PACKAGE_NAME}.zip to CurseForge"
+    echo "   1. Run publish.sh to upload to CurseForge and create release"
     echo ""
     echo -e "${YELLOW}💡 Pro Tips:${NC}"
     echo "   • Test the ZIP file before uploading"
@@ -541,8 +224,6 @@ main() {
     clean_build
     create_package
     create_zip
-    generate_metadata
-    generate_instructions
     create_summary
     final_summary
 }

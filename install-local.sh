@@ -210,21 +210,13 @@ show_installation_info() {
     
     echo ""
     echo -e "${BLUE}🎮 Next Steps:${NC}"
-    echo "   1. Start or restart World of Warcraft"
-    echo "   2. Go to: Addons → cmarker (should appear in list)"
-    echo "   3. Or type in game: /reload (to reload without restart)"
+    echo "   1. Start, restart World of Warcraft or type /reload in-game to load the addon"
+    echo "   2. Go to: Addons → CharPosition (should appear in list)"
     echo ""
     echo -e "${BLUE}🔄 For Development:${NC}"
     echo "   • Edit local files in: $ADDON_DIR"
     echo "   • In-game: /reload (to see changes)"
     echo "   • Or restart WoW for full reload"
-    echo ""
-    echo -e "${BLUE}⚙️ Commands:${NC}"
-    echo "   /cmarker on|off    - Toggle marker"
-    echo "   /cmarker reset     - Reset to defaults"
-    echo ""
-    echo -e "${BLUE}⚙️ Settings:${NC}"
-    echo "   Interface → AddOns → CMarker"
     echo ""
 }
 
@@ -251,7 +243,7 @@ deployment_status() {
     echo ""
     echo -e "${GREEN}"
     echo "╔════════════════════════════════════════════════════════════════╗"
-    echo "║               DEPLOYMENT COMPLETED SUCCESSFULLY               ║"
+    echo "║               DEPLOYMENT COMPLETED SUCCESSFULLY                ║"
     echo "╚════════════════════════════════════════════════════════════════╝"
     echo -e "${NC}"
 }
