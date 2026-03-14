@@ -66,12 +66,6 @@ local function callbackAutoOffset(_, value)
     refreshPosition()
 end
 
-local function callbackCustomColor(_, value)
-    if _G.CharacterMarkerFrame_UpdateColor then
-        _G.CharacterMarkerFrame_UpdateColor()
-    end
-end
-
 local function callbackSize(_, value)
     if _G.CharacterMarkerFrame_ResizeMarker then
         _G.CharacterMarkerFrame_ResizeMarker()
@@ -91,24 +85,74 @@ local function GetClassColor()
     return 1, 1, 1
 end
 
-local function OpenColorPicker(colorSetting)
+-- Module-level refs — set each time the rows are rendered by the hook
+local cmarkerSwatchInit = nil
+local cmarkerResetInit  = nil
+local cmarkerSwatchFrame = nil
+local cmarkerResetFrame  = nil
+
+local function UpdateSwatchColor()
+    if not (cmarkerSwatchFrame and cmarkerSwatchFrame.Button) then return end
     EnsureDB()
-    ColorPickerFrame:SetupColorPickerAndShow({
-        swatchFunc = function()
-            local r, g, b = ColorPickerFrame:GetColorRGB()
-            CharacterMarkerDB.customColor = { r = r, g = g, b = b }
-            if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-        end,
-        cancelFunc = function()
-            CharacterMarkerDB.useCustomColor = false
-            colorSetting:SetValue(false)
-            if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-        end,
-        hasOpacity = false, opacity = 1,
-        r = CharacterMarkerDB.customColor.r,
-        g = CharacterMarkerDB.customColor.g,
-        b = CharacterMarkerDB.customColor.b,
-    })
+    local r = CharacterMarkerDB.customColor.r or 1
+    local g = CharacterMarkerDB.customColor.g or 1
+    local b = CharacterMarkerDB.customColor.b or 1
+    local tex = cmarkerSwatchFrame.Button:GetNormalTexture()
+    if tex then tex:SetVertexColor(r, g, b, 1) end
+end
+
+local function UpdateColorRows()
+    EnsureDB()
+    local enabled = CharacterMarkerDB.useCustomColor
+    local alpha = enabled and 1 or 0.35
+    if cmarkerSwatchFrame then
+        cmarkerSwatchFrame:SetAlpha(alpha)
+        if cmarkerSwatchFrame.Button then
+            if enabled then cmarkerSwatchFrame.Button:Enable() else cmarkerSwatchFrame.Button:Disable() end
+        end
+    end
+    if cmarkerResetFrame then
+        cmarkerResetFrame:SetAlpha(alpha)
+        if cmarkerResetFrame.Button then
+            if enabled then cmarkerResetFrame.Button:Enable() else cmarkerResetFrame.Button:Disable() end
+        end
+    end
+end
+
+-- Hook SettingsListElementMixin.Init: base mixin called for ALL list rows.
+-- We identify our rows by initializer identity and cache the frame refs.
+hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
+    if initializer == cmarkerSwatchInit then
+        cmarkerSwatchFrame = self
+        local btn = self.Button
+        if btn then
+            btn:SetText("")
+            btn:SetSize(16, 16)
+            btn:SetNormalTexture("Interface/BUTTONS/WHITE8X8")
+            -- Hide all button regions except our colored square
+            local normalTex = btn:GetNormalTexture()
+            for _, region in next, { btn:GetRegions() } do
+                if region ~= normalTex then
+                    region:SetAlpha(0)
+                end
+            end
+            -- Place the square right after the label text
+            btn:ClearAllPoints()
+            if self.Text then
+                btn:SetPoint("LEFT", self.Text, "RIGHT", 2, 0)
+            end
+            UpdateSwatchColor()
+        end
+        UpdateColorRows()
+    elseif initializer == cmarkerResetInit then
+        cmarkerResetFrame = self
+        UpdateColorRows()
+    end
+end)
+
+local function callbackCustomColor(_, value)
+    if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
+    UpdateColorRows()
 end
 
 -- ============================================================================
@@ -203,27 +247,57 @@ local function RegisterSettings()
         "Use custom color", DEFAULTS.useCustomColor
     )
     colorSetting:SetValueChangedCallback(callbackCustomColor)
+    Settings.CreateCheckbox(category, colorSetting,
+        "Apply a custom tint to the arrow marker instead of your class color.")
 
-    local colorInitializer = Settings.CreateElementInitializer(
-        "SettingsCheckboxWithButtonControlTemplate", {
-            buttonText    = "Open color picker",
-            OnButtonClick = function() OpenColorPicker(colorSetting) end,
-            clickRequiresSet = true,
+    local function OpenColorPicker()
+        EnsureDB()
+        local prevR = CharacterMarkerDB.customColor.r
+        local prevG = CharacterMarkerDB.customColor.g
+        local prevB = CharacterMarkerDB.customColor.b
+        ColorPickerFrame:SetupColorPickerAndShow({
+            swatchFunc = function()
+                local r, g, b = ColorPickerFrame:GetColorRGB()
+                CharacterMarkerDB.customColor = { r = r, g = g, b = b }
+                if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
+                UpdateSwatchColor()
+            end,
+            cancelFunc = function()
+                CharacterMarkerDB.customColor = { r = prevR, g = prevG, b = prevB }
+                if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
+                UpdateSwatchColor()
+            end,
+            hasOpacity = false, opacity = 1,
+            r = prevR,
+            g = prevG,
+            b = prevB,
         })
-    colorInitializer:SetSetting(colorSetting)
-    Settings.RegisterInitializer(category, colorInitializer)
+    end
 
+    -- Row: "Select color:  [■]"
+    local swatchInit = CreateSettingsButtonInitializer(
+        "    Select color:", "  ",
+        function() OpenColorPicker() end,
+        "Click the color square to pick a custom marker color.",
+        false
+    )
+    Settings.RegisterInitializer(category, swatchInit)
+    cmarkerSwatchInit = swatchInit
+
+    -- Row: "Reset to class color"
     local resetInit = CreateSettingsButtonInitializer(
         "", "Reset to class color",
         function()
             local r, g, b = GetClassColor()
             CharacterMarkerDB.customColor = { r = r, g = g, b = b }
             if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
+            UpdateSwatchColor()
         end,
         "Reset the marker color back to your class color.",
         false
     )
-    SettingsPanel:GetLayout(category):AddInitializer(resetInit)
+    Settings.RegisterInitializer(category, resetInit)
+    cmarkerResetInit = resetInit
 
     Settings.RegisterAddOnCategory(category)
     settingsInitialized = true
