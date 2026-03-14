@@ -22,8 +22,13 @@ end
 
 local function makeHeader(parent, text)
     local header = CreateFrame("Frame", nil, parent)
-    header.Text = header:CreateFontString("$parentTitle", "ARTWORK", "GameFontHighlightLarge")
     header:SetSize(400, 32)
+    local title = header:CreateFontString("$parentTitle", "OVERLAY", "GameFontHighlightLarge")
+    title:SetJustifyH("LEFT")
+    title:SetTextColor(1, 1, 1)
+    title:SetText(text)
+    title:SetPoint("LEFT", header, 17, 0)
+
     local line = header:CreateTexture("$parentDivider", "ARTWORK")
     line:SetColorTexture(1, 1, 1, 0.5) -- White with 50% transparency
     line:SetSize(600, 1) -- Set width and height
@@ -386,7 +391,7 @@ function CreateOptionsPanel()
     
     -- Crear checkboxes manualmente con callbacks específicos
     local enabledCheckbox = makeCheckbox(frame, "enabled", "Enable CharacterMarker", "Toggle the arrow marker on/off", callbackEnabled)
-    enabledCheckbox:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", -20, -10)
+    enabledCheckbox:SetPoint("TOPLEFT", subtitle, "BOTTOMLEFT", -20, -20)
     
     local combatCheckbox = makeCheckbox(frame, "onlyCombat", "Combat only", "Only show marker while in combat", callbackCombatOnly)
     combatCheckbox:SetPoint("TOPLEFT", enabledCheckbox, "BOTTOMLEFT", 0, -4)
