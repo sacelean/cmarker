@@ -18,6 +18,7 @@ CharacterMarkerDB = CharacterMarkerDB or {
     size            = DEFAULT_SIZE,
     xOffset         = 0,       -- horizontal offset (0 = centered)
     yOffset         = 0,       -- delta on top of auto offset (0 = no fine tuning)
+    mountOffset     = 0,       -- extra Y offset applied when mounted
     onlyCombat      = false,
     autoOffset      = true,    -- automatic offset based on camera zoom
     useCustomColor  = false,   -- use custom color instead of class color
@@ -32,6 +33,7 @@ local function InitializeDB()
     if CharacterMarkerDB.enabled == nil then CharacterMarkerDB.enabled = true end
     if CharacterMarkerDB.onlyCombat == nil then CharacterMarkerDB.onlyCombat = false end
     if CharacterMarkerDB.autoOffset == nil then CharacterMarkerDB.autoOffset = true end
+    if CharacterMarkerDB.mountOffset == nil then CharacterMarkerDB.mountOffset = 0 end
     if CharacterMarkerDB.useCustomColor == nil then CharacterMarkerDB.useCustomColor = false end
     if CharacterMarkerDB.customColor == nil then CharacterMarkerDB.customColor = { r=1, g=1, b=1 } end
 end
@@ -102,15 +104,16 @@ end
 local function RepositionMarker()
     if not marker then return end
     local xOffset = CharacterMarkerDB.xOffset or 0
+    local mountDelta = IsMounted() and (CharacterMarkerDB.mountOffset or 0) or 0
     local yOffset
     if CharacterMarkerDB.autoOffset then
-        yOffset = CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0)
+        yOffset = CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0) + mountDelta
     else
-        yOffset = CharacterMarkerDB.yOffset or DEFAULT_YOFFSET
+        yOffset = (CharacterMarkerDB.yOffset or DEFAULT_YOFFSET) + mountDelta
     end
     marker:ClearAllPoints()
     marker:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
-    Log("xOffset:", xOffset, "yOffset:", yOffset, "zoom:", GetCameraZoom())
+    Log("xOffset:", xOffset, "yOffset:", yOffset, "zoom:", GetCameraZoom(), "mounted:", IsMounted())
 end
 
 local function StartZoomTicker()
@@ -222,6 +225,7 @@ ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("PLAYER_REGEN_DISABLED")
 ev:RegisterEvent("PLAYER_REGEN_ENABLED")
 ev:RegisterEvent("PLAYER_LOGOUT")
+ev:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
 
 ev:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGIN" then
@@ -236,7 +240,14 @@ ev:SetScript("OnEvent", function(_, event)
         if marker then marker:Hide() end
         StopZoomTicker()
     end
-    
+
+    if event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
+        if CharacterMarkerDB.enabled and marker and marker:IsShown() then
+            RepositionMarker()
+        end
+        return
+    end
+
     if event == "PLAYER_REGEN_DISABLED" then
         if CharacterMarkerDB.enabled then Enable() end
 

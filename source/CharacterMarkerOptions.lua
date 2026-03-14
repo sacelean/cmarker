@@ -15,6 +15,7 @@ local DEFAULTS = {
     size           = 47,
     xOffset        = 0,
     yOffset        = 0,
+    mountOffset    = 0,
     customColor    = { r = 1, g = 1, b = 1 },
 }
 
@@ -129,6 +130,13 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
             btn:SetText("")
             btn:SetSize(16, 16)
             btn:SetNormalTexture("Interface/BUTTONS/WHITE8X8")
+            -- Defer repositioning so it runs after Blizzard's layout pass
+            C_Timer.After(0, function()
+                if btn:GetParent() then
+                    btn:ClearAllPoints()
+                    btn:SetPoint("LEFT", self.Text, "RIGHT", -90, 0)
+                end
+            end)
             -- Hide all button regions except our colored square
             local normalTex = btn:GetNormalTexture()
             for _, region in next, { btn:GetRegions() } do
@@ -137,10 +145,7 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
                 end
             end
             -- Place the square right after the label text
-            btn:ClearAllPoints()
-            if self.Text then
-                btn:SetPoint("LEFT", self.Text, "RIGHT", 2, 0)
-            end
+
             UpdateSwatchColor()
         end
         UpdateColorRows()
@@ -235,6 +240,19 @@ local function RegisterSettings()
         return string.format("%.0f", value)
     end)
     Settings.CreateSlider(category, yOffsetSetting, yOptions, "Vertical position offset of the marker.")
+
+    local mountOffsetSetting = Settings.RegisterAddOnSetting(
+        category, "CMarker_MountOffset", "mountOffset",
+        CharacterMarkerDB, Settings.VarType.Number,
+        "Mount Y offset", DEFAULTS.mountOffset
+    )
+    mountOffsetSetting:SetValueChangedCallback(refreshPosition)
+    local mountOptions = Settings.CreateSliderOptions(-200, 200, 1)
+    mountOptions:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
+        return string.format("%.0f", value)
+    end)
+    Settings.CreateSlider(category, mountOffsetSetting, mountOptions,
+        "Extra vertical offset applied automatically when you are mounted.")
 
     -- ── Marker Color ──────────────────────────────────────────────────────────
     local colorHeader = Settings.CreateElementInitializer(
