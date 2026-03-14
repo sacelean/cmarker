@@ -1,5 +1,5 @@
--- cmarker Options Panel
--- Settings panel accessible via Interface > AddOns > cmarker
+-- CharPosition Options Panel
+-- Settings panel accessible via Interface > AddOns > CharPosition
 
 local myname, ns = ...
 local myfullname = C_AddOns.GetAddOnMetadata(myname, "Title")
@@ -379,7 +379,7 @@ function CreateOptionsPanel()
     local frame, category = makeConfigPanel(myfullname)
     categoryID = category:GetID()
     
-    local title = makeHeader(frame, "CMarker - Arrow Marker Controller")
+    local title = makeHeader(frame, "CharPosition - Arrow Marker Controller - Cmarker")
     title:SetPoint("TOPLEFT", frame)
     
     -- Subtitle/version info

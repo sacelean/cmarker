@@ -1,5 +1,5 @@
 ## Interface: 120001
-## Title: Cmarker
+## Title: CharPosition
 ## Notes: Arrow below your chareacter
 ## Author: sacelean
 ## Version: 1.3.0

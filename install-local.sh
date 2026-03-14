@@ -20,6 +20,7 @@ NC='\033[0m' # No Color
 # Configuration
 ADDON_NAME="Cmarker"
 ADDON_DIR="$(pwd)"
+SOURCE_DIR="$(pwd)/source"
 
 # WoW paths for different systems
 if [[ "$OSTYPE" == "darwin"* ]]; then
@@ -81,8 +82,8 @@ check_directory() {
     print_step "Checking directory..."
     
     for file in "${REQUIRED_FILES[@]}"; do
-        if [ ! -f "$file" ]; then
-            print_error "File not found: $file"
+        if [ ! -f "$SOURCE_DIR/$file" ]; then
+            print_error "File not found: $SOURCE_DIR/$file"
             print_info "Make sure you're in the cmarker addon directory"
             exit 1
         fi
@@ -156,7 +157,7 @@ copy_addon_files() {
     local addon_path="$WOW_RETAIL/$ADDON_NAME"
     
     for file in "${REQUIRED_FILES[@]}"; do
-        cp "$file" "$addon_path/"
+        cp "$SOURCE_DIR/$file" "$addon_path/"
         print_success "Copied: $file"
     done
 }
@@ -177,7 +178,7 @@ create_dev_symlink() {
         fi
         
         # Create symlink
-        ln -s "$ADDON_DIR" "$addon_path"
+        ln -s "$SOURCE_DIR" "$addon_path"
         
         print_success "Symlink created!"
         print_info "Any changes to local files will immediately appear in WoW"

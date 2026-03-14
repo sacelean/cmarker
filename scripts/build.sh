@@ -8,6 +8,10 @@
 
 set -e  # Exit on error
 
+# Change to project root (parent of the scripts directory) regardless of where the script is called from
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR/.."
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -56,7 +60,7 @@ print_info() {
 validate_environment() {
     print_step "Validating environment..."
     
-    if [ ! -f "Cmarker.lua" ] || [ ! -f "Cmarker.toc" ]; then
+    if [ ! -f "source/Cmarker.lua" ] || [ ! -f "source/Cmarker.toc" ]; then
         print_error "Required files not found. Are you in the cmarker directory?"
         exit 1
     fi
@@ -89,9 +93,9 @@ create_package() {
     mkdir -p "$BUILD_DIR/$ADDON_NAME"
     
     # Copy addon files
-    cp Cmarker.lua "$BUILD_DIR/$ADDON_NAME/"
-    cp Cmarker.toc "$BUILD_DIR/$ADDON_NAME/"
-    cp CharacterMarkerOptions.lua "$BUILD_DIR/$ADDON_NAME/"
+    cp source/Cmarker.lua "$BUILD_DIR/$ADDON_NAME/"
+    cp source/Cmarker.toc "$BUILD_DIR/$ADDON_NAME/"
+    cp source/CharacterMarkerOptions.lua "$BUILD_DIR/$ADDON_NAME/"
     
     print_success "Package structure created"
 }
@@ -387,7 +391,7 @@ Compatible with World of Warcraft 12.0.1+
 Correct:
 ```
 Cmarker-1.3.0.zip
-└── Cmarker/
+└── source/
     ├── Cmarker.lua
     ├── Cmarker.toc
     └── CharacterMarkerOptions.lua
@@ -520,9 +524,9 @@ final_summary() {
     echo ""
     echo -e "${YELLOW}💡 Pro Tips:${NC}"
     echo "   • Test the ZIP file before uploading"
-    echo "   • The ZIP should extract to: Cmarker/"
+    echo "   • The ZIP should extract to: source/"
     echo "   • Make sure all 3 Lua files are included"
-    echo "   • Check the structure: Cmarker/Cmarker.lua, etc."
+    echo "   • Check the structure: source/Cmarker.lua, etc."
     echo ""
 }
 
