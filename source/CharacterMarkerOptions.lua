@@ -26,7 +26,15 @@ local function EnsureDB()
     CharacterMarkerDB = type(CharacterMarkerDB) == "table" and CharacterMarkerDB or {}
     for k, v in pairs(DEFAULTS) do
         if CharacterMarkerDB[k] == nil then
-            CharacterMarkerDB[k] = v
+            if type(v) == "table" then
+                local copy = {}
+                for ck, cv in pairs(v) do
+                    copy[ck] = cv
+                end
+                CharacterMarkerDB[k] = copy
+            else
+                CharacterMarkerDB[k] = v
+            end
         end
     end
     if type(CharacterMarkerDB.customColor) ~= "table" then
@@ -128,6 +136,15 @@ local function EnsureSwatchClickProxy(btn, onClick)
 
     btn.cmarkerSwatchClickProxy:SetScript("OnClick", onClick)
     return btn.cmarkerSwatchClickProxy
+end
+
+local function HideButtonVisualRegions(btn, keepRegion)
+    if not btn then return end
+    for _, region in next, { btn:GetRegions() } do
+        if region ~= keepRegion then
+            region:SetAlpha(0)
+        end
+    end
 end
 
 local function UpdateSwatchColor()
@@ -252,16 +269,13 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
                 btn:SetScript("OnClick", cmarkerMainSwatchOnClick)
             end
 
-            for _, region in next, { btn:GetRegions() } do
-                region:SetAlpha(0)
-            end
-
             if not btn.cmarkerColorSwatch then
                 btn.cmarkerColorSwatch = btn:CreateTexture(nil, "OVERLAY")
                 btn.cmarkerColorSwatch:SetTexture("Interface/BUTTONS/WHITE8X8")
                 btn.cmarkerColorSwatch:SetSize(14, 14)
                 btn.cmarkerColorSwatch:SetPoint("LEFT", btn, "LEFT", 4, 0)
             end
+            HideButtonVisualRegions(btn, btn.cmarkerColorSwatch)
             EnsureSwatchClickProxy(btn, cmarkerMainSwatchOnClick)
             UpdateSwatchColor()
         end
@@ -285,16 +299,13 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
                 btn:SetScript("OnClick", cmarkerSecondSwatchOnClick)
             end
 
-            for _, region in next, { btn:GetRegions() } do
-                region:SetAlpha(0)
-            end
-
             if not btn.cmarkerColorSwatch then
                 btn.cmarkerColorSwatch = btn:CreateTexture(nil, "OVERLAY")
                 btn.cmarkerColorSwatch:SetTexture("Interface/BUTTONS/WHITE8X8")
                 btn.cmarkerColorSwatch:SetSize(14, 14)
                 btn.cmarkerColorSwatch:SetPoint("LEFT", btn, "LEFT", 4, 0)
             end
+            HideButtonVisualRegions(btn, btn.cmarkerColorSwatch)
             EnsureSwatchClickProxy(btn, cmarkerSecondSwatchOnClick)
             UpdateSecondSwatchColor()
         end
