@@ -46,6 +46,8 @@ local function refreshPosition()
     end
 end
 
+local UpdateColorRows
+
 local function callbackEnabled(_, value)
     if value then
         if CharacterMarkerDB.onlyCombat and not InCombatLockdown() then return end
@@ -83,6 +85,7 @@ local function callbackDoubleArrow(_, value)
     if _G.CharacterMarkerFrame_RefreshVisuals then
         _G.CharacterMarkerFrame_RefreshVisuals()
     end
+    UpdateColorRows()
 end
 
 -- ============================================================================
@@ -109,6 +112,23 @@ local cmarkerResetFrame  = nil
 local cmarkerSecondColorToggleFrame = nil
 local cmarkerSecondSwatchFrame = nil
 local cmarkerSecondResetFrame  = nil
+local cmarkerMainSwatchOnClick = nil
+local cmarkerSecondSwatchOnClick = nil
+
+local function EnsureSwatchClickProxy(btn, onClick)
+    if not btn then return nil end
+    if not btn.cmarkerSwatchClickProxy then
+        local proxy = CreateFrame("Button", nil, btn)
+        proxy:SetSize(14, 14)
+        proxy:SetPoint("LEFT", btn, "LEFT", 4, 0)
+        proxy:RegisterForClicks("LeftButtonUp")
+        proxy:SetFrameLevel((btn:GetFrameLevel() or 1) + 2)
+        btn.cmarkerSwatchClickProxy = proxy
+    end
+
+    btn.cmarkerSwatchClickProxy:SetScript("OnClick", onClick)
+    return btn.cmarkerSwatchClickProxy
+end
 
 local function UpdateSwatchColor()
     if not (cmarkerSwatchFrame and cmarkerSwatchFrame.Button) then return end
@@ -116,7 +136,7 @@ local function UpdateSwatchColor()
     local r = CharacterMarkerDB.customColor.r or 1
     local g = CharacterMarkerDB.customColor.g or 1
     local b = CharacterMarkerDB.customColor.b or 1
-    local tex = cmarkerSwatchFrame.Button:GetNormalTexture()
+    local tex = cmarkerSwatchFrame.Button.cmarkerColorSwatch
     if tex then tex:SetVertexColor(r, g, b, 1) end
 end
 
@@ -126,24 +146,54 @@ local function UpdateSecondSwatchColor()
     local r = CharacterMarkerDB.secondCustomColor.r or 1
     local g = CharacterMarkerDB.secondCustomColor.g or 1
     local b = CharacterMarkerDB.secondCustomColor.b or 1
-    local tex = cmarkerSecondSwatchFrame.Button:GetNormalTexture()
+    local tex = cmarkerSecondSwatchFrame.Button.cmarkerColorSwatch
     if tex then tex:SetVertexColor(r, g, b, 1) end
 end
 
-local function UpdateColorRows()
+local SWATCH_X_OFFSET = -12
+
+local function PositionSwatchButton(row, btn)
+    if not (row and row.Text and btn) then return end
+
+    local function ApplyPosition()
+        if not (btn:GetParent() and row.Text) then return end
+        btn:ClearAllPoints()
+        btn:SetPoint("LEFT", row.Text, "RIGHT", SWATCH_X_OFFSET, 0)
+    end
+
+    ApplyPosition()
+    -- Blizzard can re-anchor these controls during the same frame.
+    C_Timer.After(0, ApplyPosition)
+end
+
+UpdateColorRows = function()
     EnsureDB()
-    local enabled = CharacterMarkerDB.useCustomColor
-    local alpha = enabled and 1 or 0.35
+    local customColorEnabled = CharacterMarkerDB.useCustomColor
+    local alpha = customColorEnabled and 1 or 0.35
     if cmarkerSwatchFrame then
         cmarkerSwatchFrame:SetAlpha(alpha)
         if cmarkerSwatchFrame.Button then
-            if enabled then cmarkerSwatchFrame.Button:Enable() else cmarkerSwatchFrame.Button:Disable() end
+            if customColorEnabled then
+                cmarkerSwatchFrame.Button:Enable()
+                if cmarkerSwatchFrame.Button.cmarkerSwatchClickProxy then
+                    cmarkerSwatchFrame.Button.cmarkerSwatchClickProxy:Enable()
+                end
+            else
+                cmarkerSwatchFrame.Button:Disable()
+                if cmarkerSwatchFrame.Button.cmarkerSwatchClickProxy then
+                    cmarkerSwatchFrame.Button.cmarkerSwatchClickProxy:Disable()
+                end
+            end
         end
     end
     if cmarkerResetFrame then
         cmarkerResetFrame:SetAlpha(alpha)
         if cmarkerResetFrame.Button then
-            if enabled then cmarkerResetFrame.Button:Enable() else cmarkerResetFrame.Button:Disable() end
+            if customColorEnabled then
+                cmarkerResetFrame.Button:Enable()
+            else
+                cmarkerResetFrame.Button:Disable()
+            end
         end
     end
 
@@ -165,7 +215,17 @@ local function UpdateColorRows()
     if cmarkerSecondSwatchFrame then
         cmarkerSecondSwatchFrame:SetAlpha(secondAlpha)
         if cmarkerSecondSwatchFrame.Button then
-            if secondRowsEnabled then cmarkerSecondSwatchFrame.Button:Enable() else cmarkerSecondSwatchFrame.Button:Disable() end
+            if secondRowsEnabled then
+                cmarkerSecondSwatchFrame.Button:Enable()
+                if cmarkerSecondSwatchFrame.Button.cmarkerSwatchClickProxy then
+                    cmarkerSecondSwatchFrame.Button.cmarkerSwatchClickProxy:Enable()
+                end
+            else
+                cmarkerSecondSwatchFrame.Button:Disable()
+                if cmarkerSecondSwatchFrame.Button.cmarkerSwatchClickProxy then
+                    cmarkerSecondSwatchFrame.Button.cmarkerSwatchClickProxy:Disable()
+                end
+            end
         end
     end
     if cmarkerSecondResetFrame then
@@ -184,24 +244,25 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
         local btn = self.Button
         if btn then
             btn:SetText("")
-            btn:SetSize(16, 16)
-            btn:SetNormalTexture("Interface/BUTTONS/WHITE8X8")
-            -- Defer repositioning so it runs after Blizzard's layout pass
-            C_Timer.After(0, function()
-                if btn:GetParent() then
-                    btn:ClearAllPoints()
-                    btn:SetPoint("LEFT", self.Text, "RIGHT", -90, 0)
-                end
-            end)
-            -- Hide all button regions except our colored square
-            local normalTex = btn:GetNormalTexture()
-            for _, region in next, { btn:GetRegions() } do
-                if region ~= normalTex then
-                    region:SetAlpha(0)
-                end
+            btn:SetSize(22, 20)
+            btn:RegisterForClicks("LeftButtonUp")
+            btn:SetHitRectInsets(0, 0, 0, 0)
+            PositionSwatchButton(self, btn)
+            if cmarkerMainSwatchOnClick then
+                btn:SetScript("OnClick", cmarkerMainSwatchOnClick)
             end
-            -- Place the square right after the label text
 
+            for _, region in next, { btn:GetRegions() } do
+                region:SetAlpha(0)
+            end
+
+            if not btn.cmarkerColorSwatch then
+                btn.cmarkerColorSwatch = btn:CreateTexture(nil, "OVERLAY")
+                btn.cmarkerColorSwatch:SetTexture("Interface/BUTTONS/WHITE8X8")
+                btn.cmarkerColorSwatch:SetSize(14, 14)
+                btn.cmarkerColorSwatch:SetPoint("LEFT", btn, "LEFT", 4, 0)
+            end
+            EnsureSwatchClickProxy(btn, cmarkerMainSwatchOnClick)
             UpdateSwatchColor()
         end
         UpdateColorRows()
@@ -216,20 +277,25 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
         local btn = self.Button
         if btn then
             btn:SetText("")
-            btn:SetSize(16, 16)
-            btn:SetNormalTexture("Interface/BUTTONS/WHITE8X8")
-            C_Timer.After(0, function()
-                if btn:GetParent() then
-                    btn:ClearAllPoints()
-                    btn:SetPoint("LEFT", self.Text, "RIGHT", -90, 0)
-                end
-            end)
-            local normalTex = btn:GetNormalTexture()
-            for _, region in next, { btn:GetRegions() } do
-                if region ~= normalTex then
-                    region:SetAlpha(0)
-                end
+            btn:SetSize(22, 20)
+            btn:RegisterForClicks("LeftButtonUp")
+            btn:SetHitRectInsets(0, 0, 0, 0)
+            PositionSwatchButton(self, btn)
+            if cmarkerSecondSwatchOnClick then
+                btn:SetScript("OnClick", cmarkerSecondSwatchOnClick)
             end
+
+            for _, region in next, { btn:GetRegions() } do
+                region:SetAlpha(0)
+            end
+
+            if not btn.cmarkerColorSwatch then
+                btn.cmarkerColorSwatch = btn:CreateTexture(nil, "OVERLAY")
+                btn.cmarkerColorSwatch:SetTexture("Interface/BUTTONS/WHITE8X8")
+                btn.cmarkerColorSwatch:SetSize(14, 14)
+                btn.cmarkerColorSwatch:SetPoint("LEFT", btn, "LEFT", 4, 0)
+            end
+            EnsureSwatchClickProxy(btn, cmarkerSecondSwatchOnClick)
             UpdateSecondSwatchColor()
         end
         UpdateColorRows()
@@ -247,6 +313,58 @@ end
 local function callbackSecondCustomColor(_, value)
     if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
     UpdateColorRows()
+end
+
+local function ShowColorPicker(initialR, initialG, initialB, onChanged, onCancelled)
+    if not ColorPickerFrame and UIParentLoadAddOn then
+        pcall(UIParentLoadAddOn, "Blizzard_ColorPicker")
+    end
+    if not ColorPickerFrame then
+        return
+    end
+
+    local info = {
+        hasOpacity = false,
+        opacity = 1,
+        r = initialR,
+        g = initialG,
+        b = initialB,
+        swatchFunc = function()
+            local r, g, b = ColorPickerFrame:GetColorRGB()
+            onChanged(r, g, b)
+        end,
+        cancelFunc = function()
+            onCancelled(initialR, initialG, initialB)
+        end,
+    }
+
+    if ColorPickerFrame.SetupColorPickerAndShow then
+        local ok = pcall(function()
+            ColorPickerFrame:SetupColorPickerAndShow(info)
+        end)
+        if ok then
+            return
+        end
+    end
+
+    ColorPickerFrame:Hide()
+
+    ColorPickerFrame.func = function()
+        local r, g, b = ColorPickerFrame:GetColorRGB()
+        onChanged(r, g, b)
+    end
+    ColorPickerFrame.cancelFunc = function(prev)
+        if type(prev) == "table" then
+            onCancelled(prev.r or initialR, prev.g or initialG, prev.b or initialB)
+        else
+            onCancelled(initialR, initialG, initialB)
+        end
+    end
+    ColorPickerFrame.opacityFunc = nil
+    ColorPickerFrame.hasOpacity = false
+    ColorPickerFrame:SetColorRGB(initialR, initialG, initialB)
+    ColorPickerFrame.previousValues = { r = initialR, g = initialG, b = initialB }
+    ColorPickerFrame:Show()
 end
 
 -- ============================================================================
@@ -375,24 +493,23 @@ local function RegisterSettings()
         local prevR = CharacterMarkerDB.customColor.r
         local prevG = CharacterMarkerDB.customColor.g
         local prevB = CharacterMarkerDB.customColor.b
-        ColorPickerFrame:SetupColorPickerAndShow({
-            swatchFunc = function()
-                local r, g, b = ColorPickerFrame:GetColorRGB()
+        ShowColorPicker(
+            prevR,
+            prevG,
+            prevB,
+            function(r, g, b)
                 CharacterMarkerDB.customColor = { r = r, g = g, b = b }
                 if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
                 UpdateSwatchColor()
             end,
-            cancelFunc = function()
-                CharacterMarkerDB.customColor = { r = prevR, g = prevG, b = prevB }
+            function(r, g, b)
+                CharacterMarkerDB.customColor = { r = r, g = g, b = b }
                 if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
                 UpdateSwatchColor()
-            end,
-            hasOpacity = false, opacity = 1,
-            r = prevR,
-            g = prevG,
-            b = prevB,
-        })
+            end
+        )
     end
+    cmarkerMainSwatchOnClick = OpenColorPicker
 
     -- Row: "Select color:  [■]"
     local swatchInit = CreateSettingsButtonInitializer(
@@ -401,8 +518,8 @@ local function RegisterSettings()
         "Click the color square to pick a custom marker color.",
         false
     )
-    Settings.RegisterInitializer(category, swatchInit)
     cmarkerSwatchInit = swatchInit
+    Settings.RegisterInitializer(category, swatchInit)
 
     -- Row: "Reset to class color"
     local resetInit = CreateSettingsButtonInitializer(
@@ -416,8 +533,8 @@ local function RegisterSettings()
         "Reset the marker color back to your class color.",
         false
     )
-    Settings.RegisterInitializer(category, resetInit)
     cmarkerResetInit = resetInit
+    Settings.RegisterInitializer(category, resetInit)
 
     local doubleArrowSetting = Settings.RegisterAddOnSetting(
         category, "CMarker_DoubleArrow", "doubleArrow",
@@ -443,24 +560,23 @@ local function RegisterSettings()
         local prevR = CharacterMarkerDB.secondCustomColor.r
         local prevG = CharacterMarkerDB.secondCustomColor.g
         local prevB = CharacterMarkerDB.secondCustomColor.b
-        ColorPickerFrame:SetupColorPickerAndShow({
-            swatchFunc = function()
-                local r, g, b = ColorPickerFrame:GetColorRGB()
+        ShowColorPicker(
+            prevR,
+            prevG,
+            prevB,
+            function(r, g, b)
                 CharacterMarkerDB.secondCustomColor = { r = r, g = g, b = b }
                 if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
                 UpdateSecondSwatchColor()
             end,
-            cancelFunc = function()
-                CharacterMarkerDB.secondCustomColor = { r = prevR, g = prevG, b = prevB }
+            function(r, g, b)
+                CharacterMarkerDB.secondCustomColor = { r = r, g = g, b = b }
                 if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
                 UpdateSecondSwatchColor()
-            end,
-            hasOpacity = false, opacity = 1,
-            r = prevR,
-            g = prevG,
-            b = prevB,
-        })
+            end
+        )
     end
+    cmarkerSecondSwatchOnClick = OpenSecondColorPicker
 
     local secondSwatchInit = CreateSettingsButtonInitializer(
         "    Second arrow color:", "  ",
@@ -468,8 +584,8 @@ local function RegisterSettings()
         "Click the color square to pick a custom color for the second arrow.",
         false
     )
-    Settings.RegisterInitializer(category, secondSwatchInit)
     cmarkerSecondSwatchInit = secondSwatchInit
+    Settings.RegisterInitializer(category, secondSwatchInit)
 
     local secondResetInit = CreateSettingsButtonInitializer(
         "", "Reset second arrow color",
@@ -482,8 +598,8 @@ local function RegisterSettings()
         "Reset the second arrow custom color to match the main custom color.",
         false
     )
-    Settings.RegisterInitializer(category, secondResetInit)
     cmarkerSecondResetInit = secondResetInit
+    Settings.RegisterInitializer(category, secondResetInit)
 
     UpdateSwatchColor()
     UpdateSecondSwatchColor()
