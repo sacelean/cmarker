@@ -21,7 +21,9 @@ NC='\033[0m' # No Color
 
 # Configuration
 ADDON_NAME="Cmarker"
-VERSION=$(grep -m1 '^## Version:' "source/$ADDON_NAME.toc" | sed 's/## Version:[[:space:]]*//' | tr -d '[:space:]')
+TOC_FILE="source/$ADDON_NAME.toc"
+VERSION=$(grep -m1 '^## Version:' "$TOC_FILE" | sed 's/## Version:[[:space:]]*//' | tr -d '[:space:]')
+INTERFACE=$(grep -m1 '^## Interface:' "$TOC_FILE" | sed 's/## Interface:[[:space:]]*//' | tr -d '[:space:]')
 PACKAGE_NAME="${ADDON_NAME}-${VERSION}"
 BUILD_DIR="build"
 RELEASE_DIR="releases"
@@ -123,69 +125,6 @@ create_zip() {
     print_success "ZIP file created: ${PACKAGE_NAME}.zip (${zip_size})"
 }
 
-# Create summary report
-create_summary() {
-    print_step "Creating deployment summary..."
-    
-    local zip_file="$RELEASE_DIR/${PACKAGE_NAME}.zip"
-    local zip_size=$(du -h "$zip_file" | cut -f1)
-    
-    cat > "$RELEASE_DIR/DEPLOYMENT_SUMMARY.txt" << EOF
-╔════════════════════════════════════════════════════════════════╗
-║            CMarker v${VERSION} - Deployment Summary            ║
-║                   $(date '+%Y-%m-%d %H:%M:%S')                 ║
-╚════════════════════════════════════════════════════════════════╝
-
-✅ DEPLOYMENT COMPLETE
-
-📦 Package Information:
-   Name: ${PACKAGE_NAME}
-   ZIP File: ${PACKAGE_NAME}.zip
-   Size: ${zip_size}
-   Location: ./${RELEASE_DIR}/
-
-📂 Contents:
-   ✓ Cmarker.lua
-   ✓ Cmarker.toc
-   ✓ CharacterMarkerOptions.lua
-
-📋 Version Information:
-   Current: 1.3.0
-   Previous: 1.2.0
-   Interface: 120001 (WoW 12.0.1+)
-
-🎯 Next Steps:
-
-1. Review the files in the releases/ directory:
-   - ${PACKAGE_NAME}.zip (upload to CurseForge)
-   - CURSEFORGE_INFO.txt (copy-paste info)
-   - UPLOAD_INSTRUCTIONS.md (detailed guide)
-   - DEPLOYMENT_SUMMARY.txt (this file)
-
-2. Log in to CurseForge:
-   https://www.curseforge.com/wow/addons/cmarker
-
-3. Go to: Manage Project → File Management
-
-4. Create New Release:
-   - Upload: ${PACKAGE_NAME}.zip
-   - Version: 1.3.0
-   - Channel: Release
-   - Description: See CURSEFORGE_INFO.txt
-
-5. Publish and wait for moderation (10-30 min)
-
-📞 Support Resources:
-   - CurseForge Help: https://support.curseforge.com
-   - WoW Addon Guide: https://www.curseforge.com/wow/addons
-
-🚀 You're ready to deploy!
-
-EOF
-    
-    print_success "Deployment summary created"
-}
-
 # Final summary
 final_summary() {
     echo ""
@@ -224,7 +163,6 @@ main() {
     clean_build
     create_package
     create_zip
-    create_summary
     final_summary
 }
 

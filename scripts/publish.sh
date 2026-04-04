@@ -11,7 +11,8 @@ set -euo pipefail
 #
 # Optional environment variables:
 #   RELEASE_TYPE    - alpha | beta | release  (default: release)
-#   WOW_VERSION     - Target WoW version string (format: 12.0.0)
+#   WOW_VERSION     - Target WoW version string (format: 12.0.1). If omitted,
+#                     it is derived from ## Interface in the addon TOC.
 #
 # Usage:
 #   CF_API_KEY=xxx CF_PROJECT_ID=yyy ./scripts/publish.sh
@@ -43,14 +44,28 @@ print_info()    { echo -e "${BLUE}[i]${NC} $1"; }
 
 # ── Configuration ─────────────────────────────────────────────────────────────
 ADDON_NAME="Cmarker"
-VERSION=$(grep -m1 '^## Version:' "source/$ADDON_NAME.toc" | sed 's/## Version:[[:space:]]*//' | tr -d '[:space:]')
+TOC_FILE="source/$ADDON_NAME.toc"
+VERSION=$(grep -m1 '^## Version:' "$TOC_FILE" | sed 's/## Version:[[:space:]]*//' | tr -d '[:space:]')
+TOC_INTERFACE=$(grep -m1 '^## Interface:' "$TOC_FILE" | sed 's/## Interface:[[:space:]]*//' | tr -d '[:space:]')
 RELEASE_DIR="releases"
 ZIP_FILE="$RELEASE_DIR/${ADDON_NAME}-${VERSION}.zip"
 
 CF_API_KEY="${CF_API_KEY:?'CF_API_KEY env variable is required'}"
 PROJECT_ID="${CF_PROJECT_ID:?'CF_PROJECT_ID env variable is required'}"
 RELEASE_TYPE="${RELEASE_TYPE:-release}"
-WOW_VERSION="${WOW_VERSION:?'WOW_VERSION env variable is required'}"
+
+if [[ "$TOC_INTERFACE" =~ ^[0-9]{6}$ ]]; then
+    TOC_WOW_VERSION="${TOC_INTERFACE:0:2}.${TOC_INTERFACE:2:2}.${TOC_INTERFACE:4:2}"
+    TOC_WOW_VERSION="${TOC_WOW_VERSION#0}"
+else
+    TOC_WOW_VERSION=""
+fi
+
+WOW_VERSION="${WOW_VERSION:-$TOC_WOW_VERSION}"
+if [ -z "$WOW_VERSION" ]; then
+    print_error "Could not determine WOW_VERSION (set WOW_VERSION env var or ensure ## Interface exists in $TOC_FILE)"
+    exit 1
+fi
 BASE_URL="https://wow.curseforge.com"
 
 # ── Step 1: Build ZIP ─────────────────────────────────────────────────────────
@@ -80,15 +95,34 @@ GAME_VERSION_ID=$(echo "$VERSIONS_JSON" | python3 -c "
 import sys, json
 versions = json.load(sys.stdin)
 target = '${WOW_VERSION}'
-match = next((v for v in versions if v['name'] == target), None)
-if match:
-    print(match['id'])
-else:
-    # Fallback: latest retail version (gameVersionTypeID 517)
-    retail = [v for v in versions if v.get('gameVersionTypeID') == 517]
-    if not retail:
-        sys.exit('No retail versions found')
-    print(retail[-1]['id'])
+
+def to_tuple(version_name):
+    try:
+        parts = [int(p) for p in version_name.split('.')]
+        while len(parts) < 3:
+            parts.append(0)
+        return tuple(parts[:3])
+    except Exception:
+        return None
+
+exact = next((v for v in versions if str(v.get('name')) == target), None)
+if exact:
+    print(exact['id'])
+    raise SystemExit(0)
+
+# Accept minor/patch-compatible names when exact text does not exist
+compatible = [v for v in versions if str(v.get('name', '')).startswith(target)]
+if compatible:
+    compatible.sort(key=lambda v: (to_tuple(str(v.get('name', '0.0.0'))) or (0, 0, 0), v.get('id', 0)))
+    print(compatible[-1]['id'])
+    raise SystemExit(0)
+
+# Fallback: latest retail version (gameVersionTypeID 517), sorted safely
+retail = [v for v in versions if v.get('gameVersionTypeID') == 517]
+if not retail:
+    sys.exit('No retail versions found')
+retail.sort(key=lambda v: (to_tuple(str(v.get('name', '0.0.0'))) or (0, 0, 0), v.get('id', 0)))
+print(retail[-1]['id'])
 ")
 
 print_success "Using game version ID: $GAME_VERSION_ID (WoW $WOW_VERSION)"
@@ -120,14 +154,34 @@ print(json.dumps({
 # ── Step 5: Upload ────────────────────────────────────────────────────────────
 print_step "Uploading ${ZIP_FILE} to CurseForge (release type: ${RELEASE_TYPE})..."
 
-RESPONSE=$(curl -s -w "\n%{http_code}" \
-    -H "X-Api-Token: $CF_API_KEY" \
-    -F "metadata=$METADATA" \
-    -F "file=@$ZIP_FILE" \
-    "$BASE_URL/api/projects/$PROJECT_ID/upload-file")
+MAX_UPLOAD_RETRIES=3
+attempt=1
+HTTP_CODE=""
+BODY=""
 
-HTTP_CODE=$(echo "$RESPONSE" | tail -1)
-BODY=$(echo "$RESPONSE" | head -1)
+while [ "$attempt" -le "$MAX_UPLOAD_RETRIES" ]; do
+    RESPONSE=$(curl -s -w "\n%{http_code}" \
+        -H "X-Api-Token: $CF_API_KEY" \
+        -F "metadata=$METADATA" \
+        -F "file=@$ZIP_FILE" \
+        "$BASE_URL/api/projects/$PROJECT_ID/upload-file")
+
+    HTTP_CODE=$(echo "$RESPONSE" | tail -1)
+    BODY=$(echo "$RESPONSE" | sed '$d')
+
+    if [ "$HTTP_CODE" = "200" ]; then
+        break
+    fi
+
+    if [[ "$HTTP_CODE" =~ ^5[0-9][0-9]$ ]] && [ "$attempt" -lt "$MAX_UPLOAD_RETRIES" ]; then
+        print_info "CurseForge returned HTTP $HTTP_CODE (attempt $attempt/$MAX_UPLOAD_RETRIES). Retrying in 3s..."
+        sleep 3
+        attempt=$((attempt + 1))
+        continue
+    fi
+
+    break
+done
 
 if [ "$HTTP_CODE" = "200" ]; then
     FILE_ID=$(echo "$BODY" | python3 -c "import sys,json; print(json.load(sys.stdin)['id'])")

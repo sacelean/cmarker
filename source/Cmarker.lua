@@ -4,6 +4,15 @@
 local DEFAULT_SIZE    = 47
 local DEFAULT_YOFFSET = -75
 local ROTATION        = 3 * math.pi / 2
+local SECOND_ARROW_OVERLAP_FACTOR = 0.9
+local SECOND_ARROW_WIDTH_FACTOR = 0.45
+local SECOND_ARROW_HEIGHT_FACTOR = 1.1
+
+local function GetSecondArrowYOffset(size)
+    local s = size or DEFAULT_SIZE
+    -- Scale overlap with marker size so both arrows remain visually attached.
+    return math.floor((s * SECOND_ARROW_OVERLAP_FACTOR) + 0.5)
+end
 
 -- Zoom offset calibration (hyperbolic curve: a/zoom + b)
 -- Fitted on 4 real in-game data points:
@@ -23,6 +32,9 @@ CharacterMarkerDB = CharacterMarkerDB or {
     autoOffset      = true,    -- automatic offset based on camera zoom
     useCustomColor  = false,   -- use custom color instead of class color
     customColor     = { r=1, g=1, b=1 },  -- custom color when enabled
+    doubleArrow         = false,   -- show a second arrow below the main one
+    useSecondCustomColor = false,  -- use custom color for second arrow
+    secondCustomColor    = { r=1, g=1, b=1 },
 }
 
 -- Initialize missing values in database
@@ -36,6 +48,9 @@ local function InitializeDB()
     if CharacterMarkerDB.mountOffset == nil then CharacterMarkerDB.mountOffset = 0 end
     if CharacterMarkerDB.useCustomColor == nil then CharacterMarkerDB.useCustomColor = false end
     if CharacterMarkerDB.customColor == nil then CharacterMarkerDB.customColor = { r=1, g=1, b=1 } end
+    if CharacterMarkerDB.doubleArrow == nil then CharacterMarkerDB.doubleArrow = false end
+    if CharacterMarkerDB.useSecondCustomColor == nil then CharacterMarkerDB.useSecondCustomColor = false end
+    if CharacterMarkerDB.secondCustomColor == nil then CharacterMarkerDB.secondCustomColor = { r=1, g=1, b=1 } end
 end
 
 -- Official WoW class colors (exact 0.0-1.0 values)
@@ -92,6 +107,21 @@ local function GetMarkerColor()
     
     -- Fall back to class color
     return GetClassColor()
+end
+
+local function GetSecondMarkerColor()
+    if not CharacterMarkerDB.secondCustomColor then
+        CharacterMarkerDB.secondCustomColor = { r=1, g=1, b=1 }
+    end
+
+    if CharacterMarkerDB.useSecondCustomColor then
+        local c = CharacterMarkerDB.secondCustomColor
+        if c and (c.r or c.g or c.b) then
+            return (c.r or 1), (c.g or 1), (c.b or 1)
+        end
+    end
+
+    return GetMarkerColor()
 end
 
 -- Calculate offset based on current zoom (calibrated hyperbolic curve)
@@ -156,10 +186,33 @@ local function CreateMarker()
     marker.tex:SetDesaturated(true)
     marker.tex:SetRotation(ROTATION)
 
+    marker.tex2 = marker:CreateTexture(nil, "BACKGROUND")
+    marker.tex2:SetPoint("TOP", marker.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
+
+    local atlas2Ok = pcall(function()
+        marker.tex2:SetAtlas("CovenantSanctum-Renown-Arrow-Depressed")
+    end)
+    if not atlas2Ok then
+        marker.tex2:SetTexture("Interface\\BUTTONS\\Arrow-Down-Up")
+    end
+    marker.tex2:SetDesaturated(true)
+    marker.tex2:SetRotation(ROTATION)
+    marker.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
+
     local r, g, b = GetMarkerColor()
     -- Ensure values are valid numbers
     r, g, b = (r or 1), (g or 1), (b or 1)
     marker.tex:SetVertexColor(r, g, b)
+
+    local r2, g2, b2 = GetSecondMarkerColor()
+    r2, g2, b2 = (r2 or 1), (g2 or 1), (b2 or 1)
+    marker.tex2:SetVertexColor(r2, g2, b2)
+
+    if CharacterMarkerDB.doubleArrow then
+        marker.tex2:Show()
+    else
+        marker.tex2:Hide()
+    end
 
     marker:Hide()
     
@@ -172,6 +225,17 @@ local function ResizeMarker()
     if not marker then return end
     local h = CharacterMarkerDB.size or DEFAULT_SIZE
     marker:SetSize(h / 2, h)
+
+    if marker.tex2 then
+        marker.tex2:ClearAllPoints()
+        marker.tex2:SetPoint("TOP", marker.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
+        marker.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
+        if CharacterMarkerDB.doubleArrow then
+            marker.tex2:Show()
+        else
+            marker.tex2:Hide()
+        end
+    end
 end
 
 local function Enable()
@@ -206,6 +270,20 @@ local function GlobalUpdateColor()
         -- Ensure values are valid numbers
         r, g, b = (r or 1), (g or 1), (b or 1)
         marker.tex:SetVertexColor(r, g, b)
+
+        if marker.tex2 then
+            local r2, g2, b2 = GetSecondMarkerColor()
+            r2, g2, b2 = (r2 or 1), (g2 or 1), (b2 or 1)
+            marker.tex2:SetVertexColor(r2, g2, b2)
+        end
+    end
+end
+
+local function GlobalRefreshVisuals()
+    ResizeMarker()
+    GlobalUpdateColor()
+    if marker and marker:IsShown() then
+        RepositionMarker()
     end
 end
 
@@ -217,6 +295,7 @@ _G["CharacterMarkerFrame_StartZoomTicker"] = StartZoomTicker
 _G["CharacterMarkerFrame_StopZoomTicker"] = StopZoomTicker
 _G["CharacterMarkerFrame_CalcOffsetFromZoom"] = CalcOffsetFromZoom
 _G["CharacterMarkerFrame_UpdateColor"] = GlobalUpdateColor
+_G["CharacterMarkerFrame_RefreshVisuals"] = GlobalRefreshVisuals
 
 -- Events
 local ev = CreateFrame("Frame")
@@ -339,7 +418,20 @@ SlashCmdList["CMARKER"] = function(input)
         end
 
     elseif msg == "reset" then
-        CharacterMarkerDB = { enabled = true, size = DEFAULT_SIZE, yOffset = 0, onlyCombat = false, autoOffset = true }
+        CharacterMarkerDB = {
+            enabled = true,
+            size = DEFAULT_SIZE,
+            xOffset = 0,
+            yOffset = 0,
+            mountOffset = 0,
+            onlyCombat = false,
+            autoOffset = true,
+            useCustomColor = false,
+            customColor = { r=1, g=1, b=1 },
+            doubleArrow = false,
+            useSecondCustomColor = false,
+            secondCustomColor = { r=1, g=1, b=1 },
+        }
         if marker then marker:Hide(); marker = nil end
         Enable()
         print("|cFF00FFFF[CMarker]|r Settings reset to defaults")

@@ -11,12 +11,15 @@ local DEFAULTS = {
     enabled        = true,
     onlyCombat     = false,
     autoOffset     = true,
+    doubleArrow    = false,
     useCustomColor = false,
+    useSecondCustomColor = false,
     size           = 47,
     xOffset        = 0,
     yOffset        = 0,
     mountOffset    = 0,
     customColor    = { r = 1, g = 1, b = 1 },
+    secondCustomColor = { r = 1, g = 1, b = 1 },
 }
 
 local function EnsureDB()
@@ -28,6 +31,9 @@ local function EnsureDB()
     end
     if type(CharacterMarkerDB.customColor) ~= "table" then
         CharacterMarkerDB.customColor = { r = 1, g = 1, b = 1 }
+    end
+    if type(CharacterMarkerDB.secondCustomColor) ~= "table" then
+        CharacterMarkerDB.secondCustomColor = { r = 1, g = 1, b = 1 }
     end
 end
 
@@ -73,6 +79,12 @@ local function callbackSize(_, value)
     end
 end
 
+local function callbackDoubleArrow(_, value)
+    if _G.CharacterMarkerFrame_RefreshVisuals then
+        _G.CharacterMarkerFrame_RefreshVisuals()
+    end
+end
+
 -- ============================================================================
 -- Color helpers
 -- ============================================================================
@@ -89,8 +101,14 @@ end
 -- Module-level refs — set each time the rows are rendered by the hook
 local cmarkerSwatchInit = nil
 local cmarkerResetInit  = nil
+local cmarkerSecondColorToggleInit = nil
+local cmarkerSecondSwatchInit = nil
+local cmarkerSecondResetInit  = nil
 local cmarkerSwatchFrame = nil
 local cmarkerResetFrame  = nil
+local cmarkerSecondColorToggleFrame = nil
+local cmarkerSecondSwatchFrame = nil
+local cmarkerSecondResetFrame  = nil
 
 local function UpdateSwatchColor()
     if not (cmarkerSwatchFrame and cmarkerSwatchFrame.Button) then return end
@@ -99,6 +117,16 @@ local function UpdateSwatchColor()
     local g = CharacterMarkerDB.customColor.g or 1
     local b = CharacterMarkerDB.customColor.b or 1
     local tex = cmarkerSwatchFrame.Button:GetNormalTexture()
+    if tex then tex:SetVertexColor(r, g, b, 1) end
+end
+
+local function UpdateSecondSwatchColor()
+    if not (cmarkerSecondSwatchFrame and cmarkerSecondSwatchFrame.Button) then return end
+    EnsureDB()
+    local r = CharacterMarkerDB.secondCustomColor.r or 1
+    local g = CharacterMarkerDB.secondCustomColor.g or 1
+    local b = CharacterMarkerDB.secondCustomColor.b or 1
+    local tex = cmarkerSecondSwatchFrame.Button:GetNormalTexture()
     if tex then tex:SetVertexColor(r, g, b, 1) end
 end
 
@@ -116,6 +144,34 @@ local function UpdateColorRows()
         cmarkerResetFrame:SetAlpha(alpha)
         if cmarkerResetFrame.Button then
             if enabled then cmarkerResetFrame.Button:Enable() else cmarkerResetFrame.Button:Disable() end
+        end
+    end
+
+    local secondRowsEnabled = CharacterMarkerDB.doubleArrow and CharacterMarkerDB.useSecondCustomColor
+    local secondAlpha = secondRowsEnabled and 1 or 0.35
+
+    if cmarkerSecondColorToggleFrame then
+        local toggleEnabled = CharacterMarkerDB.doubleArrow
+        cmarkerSecondColorToggleFrame:SetAlpha(toggleEnabled and 1 or 0.35)
+        if cmarkerSecondColorToggleFrame.Checkbox then
+            if toggleEnabled then
+                cmarkerSecondColorToggleFrame.Checkbox:Enable()
+            else
+                cmarkerSecondColorToggleFrame.Checkbox:Disable()
+            end
+        end
+    end
+
+    if cmarkerSecondSwatchFrame then
+        cmarkerSecondSwatchFrame:SetAlpha(secondAlpha)
+        if cmarkerSecondSwatchFrame.Button then
+            if secondRowsEnabled then cmarkerSecondSwatchFrame.Button:Enable() else cmarkerSecondSwatchFrame.Button:Disable() end
+        end
+    end
+    if cmarkerSecondResetFrame then
+        cmarkerSecondResetFrame:SetAlpha(secondAlpha)
+        if cmarkerSecondResetFrame.Button then
+            if secondRowsEnabled then cmarkerSecondResetFrame.Button:Enable() else cmarkerSecondResetFrame.Button:Disable() end
         end
     end
 end
@@ -152,10 +208,43 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
     elseif initializer == cmarkerResetInit then
         cmarkerResetFrame = self
         UpdateColorRows()
+    elseif initializer == cmarkerSecondColorToggleInit then
+        cmarkerSecondColorToggleFrame = self
+        UpdateColorRows()
+    elseif initializer == cmarkerSecondSwatchInit then
+        cmarkerSecondSwatchFrame = self
+        local btn = self.Button
+        if btn then
+            btn:SetText("")
+            btn:SetSize(16, 16)
+            btn:SetNormalTexture("Interface/BUTTONS/WHITE8X8")
+            C_Timer.After(0, function()
+                if btn:GetParent() then
+                    btn:ClearAllPoints()
+                    btn:SetPoint("LEFT", self.Text, "RIGHT", -90, 0)
+                end
+            end)
+            local normalTex = btn:GetNormalTexture()
+            for _, region in next, { btn:GetRegions() } do
+                if region ~= normalTex then
+                    region:SetAlpha(0)
+                end
+            end
+            UpdateSecondSwatchColor()
+        end
+        UpdateColorRows()
+    elseif initializer == cmarkerSecondResetInit then
+        cmarkerSecondResetFrame = self
+        UpdateColorRows()
     end
 end)
 
 local function callbackCustomColor(_, value)
+    if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
+    UpdateColorRows()
+end
+
+local function callbackSecondCustomColor(_, value)
     if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
     UpdateColorRows()
 end
@@ -254,6 +343,19 @@ local function RegisterSettings()
     Settings.CreateSlider(category, mountOffsetSetting, mountOptions,
         "Extra vertical offset applied automatically when you are mounted.")
 
+    local resetPositionInit = CreateSettingsButtonInitializer(
+        "", "Reset position to defaults",
+        function()
+            xOffsetSetting:SetValue(DEFAULTS.xOffset)
+            yOffsetSetting:SetValue(DEFAULTS.yOffset)
+            mountOffsetSetting:SetValue(DEFAULTS.mountOffset)
+            refreshPosition()
+        end,
+        "Reset horizontal, vertical and mount offsets to their default values.",
+        false
+    )
+    Settings.RegisterInitializer(category, resetPositionInit)
+
     -- ── Marker Color ──────────────────────────────────────────────────────────
     local colorHeader = Settings.CreateElementInitializer(
         "SettingsListSectionHeaderTemplate", { name = "Marker Color" })
@@ -316,6 +418,76 @@ local function RegisterSettings()
     )
     Settings.RegisterInitializer(category, resetInit)
     cmarkerResetInit = resetInit
+
+    local doubleArrowSetting = Settings.RegisterAddOnSetting(
+        category, "CMarker_DoubleArrow", "doubleArrow",
+        CharacterMarkerDB, Settings.VarType.Boolean,
+        "Double arrow", DEFAULTS.doubleArrow
+    )
+    doubleArrowSetting:SetValueChangedCallback(callbackDoubleArrow)
+    Settings.CreateCheckbox(category, doubleArrowSetting,
+        "Show a second arrow below the main arrow. Size and position are shared.")
+
+    local secondColorSetting = Settings.RegisterAddOnSetting(
+        category, "CMarker_UseSecondCustomColor", "useSecondCustomColor",
+        CharacterMarkerDB, Settings.VarType.Boolean,
+        "Use independent color for second arrow", DEFAULTS.useSecondCustomColor
+    )
+    secondColorSetting:SetValueChangedCallback(callbackSecondCustomColor)
+    local secondColorToggleInit = Settings.CreateCheckbox(category, secondColorSetting,
+        "Enable a separate color for the second arrow.")
+    cmarkerSecondColorToggleInit = secondColorToggleInit
+
+    local function OpenSecondColorPicker()
+        EnsureDB()
+        local prevR = CharacterMarkerDB.secondCustomColor.r
+        local prevG = CharacterMarkerDB.secondCustomColor.g
+        local prevB = CharacterMarkerDB.secondCustomColor.b
+        ColorPickerFrame:SetupColorPickerAndShow({
+            swatchFunc = function()
+                local r, g, b = ColorPickerFrame:GetColorRGB()
+                CharacterMarkerDB.secondCustomColor = { r = r, g = g, b = b }
+                if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
+                UpdateSecondSwatchColor()
+            end,
+            cancelFunc = function()
+                CharacterMarkerDB.secondCustomColor = { r = prevR, g = prevG, b = prevB }
+                if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
+                UpdateSecondSwatchColor()
+            end,
+            hasOpacity = false, opacity = 1,
+            r = prevR,
+            g = prevG,
+            b = prevB,
+        })
+    end
+
+    local secondSwatchInit = CreateSettingsButtonInitializer(
+        "    Second arrow color:", "  ",
+        function() OpenSecondColorPicker() end,
+        "Click the color square to pick a custom color for the second arrow.",
+        false
+    )
+    Settings.RegisterInitializer(category, secondSwatchInit)
+    cmarkerSecondSwatchInit = secondSwatchInit
+
+    local secondResetInit = CreateSettingsButtonInitializer(
+        "", "Reset second arrow color",
+        function()
+            local r, g, b = CharacterMarkerDB.customColor.r, CharacterMarkerDB.customColor.g, CharacterMarkerDB.customColor.b
+            CharacterMarkerDB.secondCustomColor = { r = r, g = g, b = b }
+            if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
+            UpdateSecondSwatchColor()
+        end,
+        "Reset the second arrow custom color to match the main custom color.",
+        false
+    )
+    Settings.RegisterInitializer(category, secondResetInit)
+    cmarkerSecondResetInit = secondResetInit
+
+    UpdateSwatchColor()
+    UpdateSecondSwatchColor()
+    UpdateColorRows()
 
     Settings.RegisterAddOnCategory(category)
     settingsInitialized = true
