@@ -138,13 +138,129 @@ local function EnsureSwatchClickProxy(btn, onClick)
     return btn.cmarkerSwatchClickProxy
 end
 
+local function SaveButtonOriginalState(btn)
+    if not btn or btn.cmarkerOriginalState then return end
+
+    local points = {}
+    for i = 1, btn:GetNumPoints() do
+        local point, relativeTo, relativePoint, xOfs, yOfs = btn:GetPoint(i)
+        points[#points + 1] = {
+            point = point,
+            relativeTo = relativeTo,
+            relativePoint = relativePoint,
+            xOfs = xOfs,
+            yOfs = yOfs,
+        }
+    end
+
+    local left, right, top, bottom = btn:GetHitRectInsets()
+    btn.cmarkerOriginalState = {
+        width = btn:GetWidth(),
+        height = btn:GetHeight(),
+        text = btn:GetText(),
+        onClick = btn:GetScript("OnClick"),
+        points = points,
+        hitRectInsets = { left = left, right = right, top = top, bottom = bottom },
+    }
+end
+
 local function HideButtonVisualRegions(btn, keepRegion)
     if not btn then return end
+    if not btn.cmarkerHiddenVisualRegions then
+        btn.cmarkerHiddenVisualRegions = {}
+    end
+
     for _, region in next, { btn:GetRegions() } do
         if region ~= keepRegion then
+            if not btn.cmarkerHiddenVisualRegions[region] then
+                btn.cmarkerHiddenVisualRegions[region] = region:GetAlpha()
+            end
             region:SetAlpha(0)
         end
     end
+end
+
+local function RestoreButtonVisualRegions(btn)
+    if not (btn and btn.cmarkerHiddenVisualRegions) then return end
+    for region, alpha in pairs(btn.cmarkerHiddenVisualRegions) do
+        if region and region.SetAlpha then
+            region:SetAlpha(alpha)
+        end
+    end
+    wipe(btn.cmarkerHiddenVisualRegions)
+end
+
+local function RestoreButtonOriginalState(btn)
+    if not (btn and btn.cmarkerOriginalState) then return end
+
+    local state = btn.cmarkerOriginalState
+    btn:SetSize(state.width, state.height)
+    btn:SetText(state.text or "")
+    btn:SetScript("OnClick", state.onClick)
+    btn:RegisterForClicks("AnyUp", "AnyDown")
+
+    btn:ClearAllPoints()
+    for _, p in ipairs(state.points or {}) do
+        btn:SetPoint(p.point, p.relativeTo, p.relativePoint, p.xOfs, p.yOfs)
+    end
+
+    local insets = state.hitRectInsets
+    if insets then
+        btn:SetHitRectInsets(insets.left, insets.right, insets.top, insets.bottom)
+    end
+end
+
+local function ResetSwatchButtonStyle(btn)
+    if not btn then return end
+
+    RestoreButtonVisualRegions(btn)
+    RestoreButtonOriginalState(btn)
+
+    if btn.cmarkerColorSwatch then
+        btn.cmarkerColorSwatch:Hide()
+    end
+    if btn.cmarkerSwatchClickProxy then
+        btn.cmarkerSwatchClickProxy:Disable()
+        btn.cmarkerSwatchClickProxy:Hide()
+        btn.cmarkerSwatchClickProxy:SetScript("OnClick", nil)
+    end
+end
+
+local function IsCmarkerInitializer(initializer)
+    return initializer == cmarkerSwatchInit
+        or initializer == cmarkerResetInit
+        or initializer == cmarkerSecondColorToggleInit
+        or initializer == cmarkerSecondSwatchInit
+        or initializer == cmarkerSecondResetInit
+end
+
+local function IsOwnedRowFrame(frame, expectedInitializer)
+    return frame and frame.cmarkerInitializer == expectedInitializer
+end
+
+local function ClearRecycledFrameRefs(frame, initializer)
+    if cmarkerSwatchFrame == frame and initializer ~= cmarkerSwatchInit then
+        cmarkerSwatchFrame = nil
+    end
+    if cmarkerResetFrame == frame and initializer ~= cmarkerResetInit then
+        cmarkerResetFrame = nil
+    end
+    if cmarkerSecondColorToggleFrame == frame and initializer ~= cmarkerSecondColorToggleInit then
+        cmarkerSecondColorToggleFrame = nil
+    end
+    if cmarkerSecondSwatchFrame == frame and initializer ~= cmarkerSecondSwatchInit then
+        cmarkerSecondSwatchFrame = nil
+    end
+    if cmarkerSecondResetFrame == frame and initializer ~= cmarkerSecondResetInit then
+        cmarkerSecondResetFrame = nil
+    end
+end
+
+local function ResetRowSharedState(row)
+    if not row then return end
+    row:SetAlpha(1)
+    if row.Button then row.Button:Enable() end
+    if row.Checkbox then row.Checkbox:Enable() end
 end
 
 local function UpdateSwatchColor()
@@ -187,7 +303,7 @@ UpdateColorRows = function()
     EnsureDB()
     local customColorEnabled = CharacterMarkerDB.useCustomColor
     local alpha = customColorEnabled and 1 or 0.35
-    if cmarkerSwatchFrame then
+    if IsOwnedRowFrame(cmarkerSwatchFrame, cmarkerSwatchInit) then
         cmarkerSwatchFrame:SetAlpha(alpha)
         if cmarkerSwatchFrame.Button then
             if customColorEnabled then
@@ -203,7 +319,7 @@ UpdateColorRows = function()
             end
         end
     end
-    if cmarkerResetFrame then
+    if IsOwnedRowFrame(cmarkerResetFrame, cmarkerResetInit) then
         cmarkerResetFrame:SetAlpha(alpha)
         if cmarkerResetFrame.Button then
             if customColorEnabled then
@@ -217,7 +333,7 @@ UpdateColorRows = function()
     local secondRowsEnabled = CharacterMarkerDB.doubleArrow and CharacterMarkerDB.useSecondCustomColor
     local secondAlpha = secondRowsEnabled and 1 or 0.35
 
-    if cmarkerSecondColorToggleFrame then
+    if IsOwnedRowFrame(cmarkerSecondColorToggleFrame, cmarkerSecondColorToggleInit) then
         local toggleEnabled = CharacterMarkerDB.doubleArrow
         cmarkerSecondColorToggleFrame:SetAlpha(toggleEnabled and 1 or 0.35)
         if cmarkerSecondColorToggleFrame.Checkbox then
@@ -229,7 +345,7 @@ UpdateColorRows = function()
         end
     end
 
-    if cmarkerSecondSwatchFrame then
+    if IsOwnedRowFrame(cmarkerSecondSwatchFrame, cmarkerSecondSwatchInit) then
         cmarkerSecondSwatchFrame:SetAlpha(secondAlpha)
         if cmarkerSecondSwatchFrame.Button then
             if secondRowsEnabled then
@@ -245,7 +361,7 @@ UpdateColorRows = function()
             end
         end
     end
-    if cmarkerSecondResetFrame then
+    if IsOwnedRowFrame(cmarkerSecondResetFrame, cmarkerSecondResetInit) then
         cmarkerSecondResetFrame:SetAlpha(secondAlpha)
         if cmarkerSecondResetFrame.Button then
             if secondRowsEnabled then cmarkerSecondResetFrame.Button:Enable() else cmarkerSecondResetFrame.Button:Disable() end
@@ -256,10 +372,26 @@ end
 -- Hook SettingsListElementMixin.Init: base mixin called for ALL list rows.
 -- We identify our rows by initializer identity and cache the frame refs.
 hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
+    local wasOwned = IsCmarkerInitializer(self.cmarkerInitializer)
+    local isOwned = IsCmarkerInitializer(initializer)
+
+    self.cmarkerInitializer = initializer
+    ClearRecycledFrameRefs(self, initializer)
+
+    if not isOwned then
+        if self.Button then
+            ResetSwatchButtonStyle(self.Button)
+        end
+        if wasOwned then
+            ResetRowSharedState(self)
+        end
+    end
+
     if initializer == cmarkerSwatchInit then
         cmarkerSwatchFrame = self
         local btn = self.Button
         if btn then
+            SaveButtonOriginalState(btn)
             btn:SetText("")
             btn:SetSize(22, 20)
             btn:RegisterForClicks("LeftButtonUp")
@@ -275,8 +407,13 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
                 btn.cmarkerColorSwatch:SetSize(14, 14)
                 btn.cmarkerColorSwatch:SetPoint("LEFT", btn, "LEFT", 4, 0)
             end
+            btn.cmarkerColorSwatch:Show()
             HideButtonVisualRegions(btn, btn.cmarkerColorSwatch)
-            EnsureSwatchClickProxy(btn, cmarkerMainSwatchOnClick)
+            local proxy = EnsureSwatchClickProxy(btn, cmarkerMainSwatchOnClick)
+            if proxy then
+                proxy:Show()
+                proxy:Enable()
+            end
             UpdateSwatchColor()
         end
         UpdateColorRows()
@@ -290,6 +427,7 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
         cmarkerSecondSwatchFrame = self
         local btn = self.Button
         if btn then
+            SaveButtonOriginalState(btn)
             btn:SetText("")
             btn:SetSize(22, 20)
             btn:RegisterForClicks("LeftButtonUp")
@@ -305,8 +443,13 @@ hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
                 btn.cmarkerColorSwatch:SetSize(14, 14)
                 btn.cmarkerColorSwatch:SetPoint("LEFT", btn, "LEFT", 4, 0)
             end
+            btn.cmarkerColorSwatch:Show()
             HideButtonVisualRegions(btn, btn.cmarkerColorSwatch)
-            EnsureSwatchClickProxy(btn, cmarkerSecondSwatchOnClick)
+            local proxy = EnsureSwatchClickProxy(btn, cmarkerSecondSwatchOnClick)
+            if proxy then
+                proxy:Show()
+                proxy:Enable()
+            end
             UpdateSecondSwatchColor()
         end
         UpdateColorRows()

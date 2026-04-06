@@ -9,6 +9,11 @@ set -euo pipefail
 #   CF_API_KEY      - Your CurseForge API token
 #   CF_PROJECT_ID   - Your CurseForge project ID (numeric)
 #
+# Optional environment variables for Wago:
+#   WAGO_API_KEY    - Your Wago API token
+#   WAGO_PROJECT_ID - Your Wago project ID (slug-like id from dashboard)
+#                     If both are set, this script also uploads to Wago.
+#
 # Optional environment variables:
 #   RELEASE_TYPE    - alpha | beta | release  (default: release)
 #   WOW_VERSION     - Target WoW version string (format: 12.0.1). If omitted,
@@ -53,6 +58,8 @@ ZIP_FILE="$RELEASE_DIR/${ADDON_NAME}-${VERSION}.zip"
 CF_API_KEY="${CF_API_KEY:?'CF_API_KEY env variable is required'}"
 PROJECT_ID="${CF_PROJECT_ID:?'CF_PROJECT_ID env variable is required'}"
 RELEASE_TYPE="${RELEASE_TYPE:-release}"
+WAGO_API_KEY="${WAGO_API_KEY:-}"
+WAGO_PROJECT_ID="${WAGO_PROJECT_ID:-}"
 
 if [[ "$TOC_INTERFACE" =~ ^[0-9]{6}$ ]]; then
     TOC_WOW_VERSION="${TOC_INTERFACE:0:2}.${TOC_INTERFACE:2:2}.${TOC_INTERFACE:4:2}"
@@ -67,6 +74,7 @@ if [ -z "$WOW_VERSION" ]; then
     exit 1
 fi
 BASE_URL="https://wow.curseforge.com"
+WAGO_BASE_URL="https://addons.wago.io"
 
 # ── Step 1: Build ZIP ─────────────────────────────────────────────────────────
 echo ""
@@ -192,4 +200,112 @@ if [ "$HTTP_CODE" = "200" ]; then
 else
     print_error "Upload failed (HTTP $HTTP_CODE): $BODY"
     exit 1
+fi
+
+# ── Step 6: Upload to Wago (optional) ────────────────────────────────────────
+if [ -n "$WAGO_API_KEY" ] && [ -n "$WAGO_PROJECT_ID" ]; then
+    print_step "Fetching game versions from Wago..."
+
+    WAGO_GAME_JSON=$(curl -sf "$WAGO_BASE_URL/api/data/game")
+
+    WAGO_PATCH=$(echo "$WAGO_GAME_JSON" | python3 -c "
+import sys, json
+data = json.load(sys.stdin)
+target = '${WOW_VERSION}'
+
+patches = (((data or {}).get('patches') or {}).get('retail') or [])
+patches = [p for p in patches if isinstance(p, str)]
+
+def to_tuple(version_name):
+    try:
+        parts = [int(p) for p in version_name.split('.')]
+        while len(parts) < 3:
+            parts.append(0)
+        return tuple(parts[:3])
+    except Exception:
+        return None
+
+target_t = to_tuple(target)
+if target in patches:
+    print(target)
+    raise SystemExit(0)
+
+valid = [(p, to_tuple(p)) for p in patches]
+valid = [(p, t) for p, t in valid if t is not None]
+if not valid:
+    sys.exit('No valid retail patches found from Wago API')
+
+if target_t is not None:
+    lte = [p for p, t in valid if t <= target_t]
+    if lte:
+        lte.sort(key=to_tuple)
+        print(lte[-1])
+        raise SystemExit(0)
+
+valid.sort(key=lambda item: item[1])
+print(valid[-1][0])
+")
+
+    print_success "Using Wago retail patch: $WAGO_PATCH"
+
+    WAGO_STABILITY="$RELEASE_TYPE"
+    if [ "$WAGO_STABILITY" = "release" ]; then
+        WAGO_STABILITY="stable"
+    fi
+
+    print_step "Preparing Wago upload metadata..."
+    WAGO_METADATA=$(python3 -c "
+import json, sys
+changelog = sys.stdin.read()
+print(json.dumps({
+    'label': '${ADDON_NAME} ${VERSION}',
+    'supported_retail_patches': ['${WAGO_PATCH}'],
+    'stability': '${WAGO_STABILITY}',
+    'changelog': changelog
+}))
+" <<< "$CHANGELOG")
+
+    print_step "Uploading ${ZIP_FILE} to Wago (stability: ${WAGO_STABILITY})..."
+
+    MAX_WAGO_RETRIES=3
+    wago_attempt=1
+    WAGO_HTTP_CODE=""
+    WAGO_BODY=""
+
+    while [ "$wago_attempt" -le "$MAX_WAGO_RETRIES" ]; do
+        WAGO_RESPONSE=$(curl -s -w "\n%{http_code}" \
+            -H "authorization: Bearer $WAGO_API_KEY" \
+            -H "accept: application/json" \
+            -F "metadata=$WAGO_METADATA" \
+            -F "file=@$ZIP_FILE" \
+            "$WAGO_BASE_URL/api/projects/$WAGO_PROJECT_ID/version")
+
+        WAGO_HTTP_CODE=$(echo "$WAGO_RESPONSE" | tail -1)
+        WAGO_BODY=$(echo "$WAGO_RESPONSE" | sed '$d')
+
+        if [ "$WAGO_HTTP_CODE" = "200" ] || [ "$WAGO_HTTP_CODE" = "201" ]; then
+            break
+        fi
+
+        if [[ "$WAGO_HTTP_CODE" =~ ^5[0-9][0-9]$ ]] && [ "$wago_attempt" -lt "$MAX_WAGO_RETRIES" ]; then
+            print_info "Wago returned HTTP $WAGO_HTTP_CODE (attempt $wago_attempt/$MAX_WAGO_RETRIES). Retrying in 3s..."
+            sleep 3
+            wago_attempt=$((wago_attempt + 1))
+            continue
+        fi
+
+        break
+    done
+
+    if [ "$WAGO_HTTP_CODE" = "200" ] || [ "$WAGO_HTTP_CODE" = "201" ]; then
+        echo ""
+        print_success "Wago upload successful!"
+        print_success "🔗 https://addons.wago.io/addons/$WAGO_PROJECT_ID"
+        echo ""
+    else
+        print_error "Wago upload failed (HTTP $WAGO_HTTP_CODE): $WAGO_BODY"
+        exit 1
+    fi
+else
+    print_info "Skipping Wago upload (set WAGO_API_KEY and WAGO_PROJECT_ID to enable it)."
 fi
