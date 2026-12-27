@@ -2,7 +2,7 @@
 ## Title: CharPosition
 ## Notes: Arrow below your chareacter
 ## Author: sacelean
-## Version: 1.6.3
+## Version: 1.6.5
 ## SavedVariables: CharacterMarkerDB
 ## IconAtlas: CovenantSanctum-Renown-Arrow-Depressed
 ## Category: Combat
