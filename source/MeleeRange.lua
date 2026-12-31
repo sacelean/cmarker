@@ -1,4 +1,4 @@
--- Only subscribe to range changes while the visible marker uses melee colors.
+-- Only subscribe to range changes while the marker is visible and range alerts are enabled.
 local _, ns = ...
 local caster = ns.caster
 local melee = {}
@@ -41,7 +41,7 @@ end
 local function NewProfile(old)
     old = old or {}
     return {
-        enabled = old.enabled == true, combatOnly = false, preset = "melee",
+        enabled = old.enabled == true, preset = "melee",
         unit = "target", yards = 0, border = old.enabled == nil, width = 3,
         inRange = RGB(old.inRange, .15, 1, .25),
         outOfRange = RGB(old.outOfRange, 1, .15, .15),
@@ -285,8 +285,8 @@ end)
 function melee.Sync()
     local p = melee.profile
     if not p then return end
+    -- Marker visibility already accounts for the general combat-only option.
     local enabled = p.enabled and CharacterMarkerFrame and CharacterMarkerFrame:IsShown()
-        and (not p.combatOnly or InCombatLockdown())
     if active ~= enabled or melee.unit ~= p.unit then
         frame:UnregisterAllEvents()
         active, melee.unit = enabled, p.unit

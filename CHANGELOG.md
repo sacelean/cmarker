@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.9 · Range alerts before combat
+
+- Enabled range alerts now follow marker visibility, including before a pull. The old per-specialization combat-only alert setting is ignored.
+- Use Show only in combat on the Marker tab to hide the whole marker outside combat. Range checks stop while it is hidden.
+- Keep existing range presets, colors, distances and marker positions.
+
 ### 1.9.0-beta.8 · Range buttons and character preview
 
 - Show the selected range preset with the same native button appearance as Outline and Full arrow. Remove the custom frame and check mark. Clicking the selected preset can no longer overwrite manual changes.

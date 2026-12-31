@@ -78,8 +78,8 @@ function ns.UpdateStatus()
     local description = states[state]
     if p.caster and state=="near" then description=L("Demasiado cerca","Too close") end
     if state == "off" and p.enabled and CharacterMarkerDB.enabled
-        and (p.combatOnly or CharacterMarkerDB.onlyCombat) and not InCombatLockdown() then
-        description = L("Aviso en pausa fuera de combate","Paused outside combat")
+        and CharacterMarkerDB.onlyCombat and not InCombatLockdown() then
+        description = L("Marcador oculto fuera de combate","Marker hidden outside combat")
     end
     status:SetText(units[p.unit].."  ·  "..method.."\n"..description)
 end
@@ -241,7 +241,8 @@ local function Build()
 
     local spec = Label(alerts,16,79,"","GameFontNormal",270)
     Check(alerts,14,99,"enabled",L("Activar aviso de rango","Enable range alert"))
-    Check(alerts,14,125,"combatOnly",L("Avisar solo en combate","Alert only in combat"))
+    Label(alerts,16,130,L("El aviso funciona mientras se vea el marcador.",
+        "Alerts work whenever the marker is visible."),"GameFontHighlightSmall",270)
     local function PresetButton(key,x,width,title)
         local button=Button(alerts,x,155,width,title,Action(function() range.Preset(key) end))
         -- Use the same selected state as the outline and full-marker buttons.

@@ -150,7 +150,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.8" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.9" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -378,13 +378,16 @@ CheckPreset("Proximidad")
 emit("PLAYER_LOGIN")
 CheckPreset("Proximidad")
 assert(s.profile.yards==0 and s.profile.width==5)
-Click("Avisar solo en combate")
-state("off")
-local paused=false
-for _,f in ipairs(frames) do
-    if f.title and f.title:find("Aviso en pausa fuera de combate",1,true) then paused=true end
+-- A legacy combat-only range preference cannot suppress a visible marker.
+s.profile.combatOnly=true
+local savedIn,savedOut=s.profile.inRange,s.profile.outOfRange
+emit("PLAYER_LOGIN")
+assert(not combat and m.shown and timers[.2])
+state("far")
+assert(s.profile.inRange==savedIn and s.profile.outOfRange==savedOut)
+for _,w in ipairs(widgets) do
+    assert(not w.Text or w.Text.title~="Avisar solo en combate")
 end
-assert(paused)
 local testRim=preview.tex.rim[1]
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==5 then
@@ -406,15 +409,28 @@ Click("Fuera")
 checkOutline(preview.tex,.15,1,.25)
 Click("Sin referencia")
 checkOutline(preview.tex,1,.8,0)
-assert(not m.tex.rim[1].shown)
-assert(not timers[.2] and m.shown)
+checkOutline(m.tex,.15,1,.25)
+assert(timers[.2] and m.shown)
 combat=true
 emit("PLAYER_REGEN_DISABLED")
 state("far")
 combat=false
 emit("PLAYER_REGEN_ENABLED")
+state("far")
+assert(timers[.2] and m.shown)
+Click("Marcador")
+Click("Mostrar solo en combate")
 state("off")
-Click("Avisar solo en combate")
+assert(not m.shown and not next(timers) and not next(watched))
+local hidden=false
+for _,f in ipairs(frames) do
+    if f.title and f.title:find("Marcador oculto fuera de combate",1,true) then hidden=true end
+end
+assert(hidden)
+Click("Mostrar solo en combate")
+state("far")
+assert(m.shown and timers[.2])
+Click("Rango")
 local slash=SlashCmdList.CMARKER
 slash("combat")
 assert(not m.shown and not next(timers))
@@ -826,6 +842,25 @@ CheckPreset("Proximidad")
 assert(legacy.outOfRange==savedColor and legacy.yards==20 and not legacy.enabled)
 Click("Restablecer rango")
 CheckPreset("Melee")
+-- Discipline priest, current training dummy, automatic melee and full marker.
+assert(not combat and s.profile.combatOnly==nil)
+Click("Proximidad")
+Click("Melee")
+s.profile.combatOnly=true
+items.target=true
+target("enemy")
+emit("PLAYER_LOGIN")
+assert(s.specID==256 and s.item==8149 and m.shown and timers[.2])
+state("near")
+color(.15,1,.25)
+items.target=false
+timers[.2]()
+state("far")
+color(1,.15,.15)
+Click("Activar aviso de rango")
+state("off")
+assert(m.shown and not timers[.2])
+target(nil)
 spec=257
 emit("PLAYER_SPECIALIZATION_CHANGED","player")
 CheckPreset("Caster / Healer")
@@ -842,4 +877,4 @@ for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=36
 end
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.8 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.9 range and gallery tests passed")
