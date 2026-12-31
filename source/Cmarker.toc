@@ -1,8 +1,8 @@
 ## Interface: 120107
 ## Title: CharPosition
-## Notes: Native marker gallery, range alerts and a live preview
+## Notes: Marker gallery, range alerts and a live preview
 ## Author: sacelean
-## Version: 1.9.0-beta.2
+## Version: 1.9.0-beta.3
 ## SavedVariables: CharacterMarkerDB
 ## SavedVariablesPerCharacter: CMarkerMeleeDB
 ## IconAtlas: CovenantSanctum-Renown-Arrow-Depressed
@@ -20,6 +20,7 @@
 
 MeleeRange.lua
 MarkerIcons.lua
+FootMarkers.lua
 Cmarker.lua
 IconGallery.lua
 CharacterMarkerOptions.lua

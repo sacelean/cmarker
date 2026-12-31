@@ -35,16 +35,16 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
         tile.bg:SetAllPoints(tile)
         tile.image = tile:CreateTexture(nil,"ARTWORK")
         tile.image:SetPoint("CENTER")
-        tile.star = tile:CreateTexture(nil,"OVERLAY")
-        tile.star:SetPoint("TOPRIGHT",-1,-1)
-        tile.star:SetSize(12,12)
-        tile.star:SetTexture(icons.byID.star.texture)
+        tile.badge = tile:CreateTexture(nil,"OVERLAY")
+        tile.badge:SetPoint("TOPRIGHT",-3,-3)
+        tile.badge:SetSize(8,4)
+        tile.badge:SetColorTexture(1,.8,0,1)
         tile:SetScript("OnClick",Change(function() draft.id=tile.icon.id end))
         tile:SetScript("OnEnter",function(self)
             self.bg:SetColorTexture(.3,.35,.42,1)
             GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
             GameTooltip:SetText(self.icon.name)
-            GameTooltip:AddLine(self.icon.atlas or self.icon.texture,1,1,1,true)
+            GameTooltip:AddLine(icons.Source(self.icon),1,1,1,true)
             GameTooltip:Show()
         end)
         tile:SetScript("OnLeave",function(self)
@@ -108,12 +108,14 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
             if (not favoritesOnly or fav[icon.id]) and icons.Get(icon.id)==icon then
                 shown=shown+1
                 local tile=tiles[shown]
-                tile.icon=icon
+                if tile.icon~=icon then
+                    tile.icon=icon
+                    tile.image:SetSize(icon.id=="original" and 16 or 29,30)
+                    icons.Paint(tile,tile.image,icon,0,29,nil,0,1,1,1)
+                end
                 tile.bgColor=icon.id==draft.id and selected or normal
                 tile.bg:SetColorTexture(unpack(tile.bgColor))
-                tile.image:SetSize(icon.id=="original" and 16 or 29,30)
-                icons.Paint(tile.image,icon,0)
-                tile.star:SetShown(fav[icon.id]==true)
+                tile.badge:SetShown(fav[icon.id]==true)
                 tile:Show()
             end
         end
@@ -123,7 +125,7 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
         filter:SetText(favoritesOnly and L("Todos","All") or L("Favoritos","Favorites"))
         local icon=icons.Get(draft.id)
         name:SetText(icon.name)
-        asset:SetText(icon.atlas or icon.texture)
+        asset:SetText(icons.Source(icon))
         favorite:SetText(fav[draft.id] and L("Quitar favorito","Unfavorite") or L("Marcar favorito","Favorite"))
         for key,b in pairs(modes) do b:SetEnabled(key~=mode) end
         pair:SetText(double and L("Probar uno solo","Try single marker") or L("Probar doble","Try double marker"))

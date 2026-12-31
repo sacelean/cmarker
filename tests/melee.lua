@@ -65,6 +65,20 @@ function CreateFrame(kind,name,parent)
     if kind=="Button" or kind=="CheckButton" or kind=="Slider" then widgets[#widgets+1]=f end
     return f
 end
+function methods:CreateLine(_,layer)
+    local line=CreateFrame("Line",nil,self)
+    line.layer=layer
+    return line
+end
+function methods:SetThickness(n) assert(n>0); self.thickness=n end
+function methods:SetStartPoint(anchor,tex,x,y)
+    assert(anchor=="CENTER" and tex.parent==self.parent)
+    self.anchor,self.x1,self.y1=tex,x,y
+end
+function methods:SetEndPoint(anchor,tex,x,y)
+    assert(anchor=="CENTER" and tex==self.anchor)
+    self.x2,self.y2=x,y
+end
 function methods:CreateTexture() return CreateFrame("Texture",nil,self) end
 function methods:CreateFontString() return CreateFrame("Font",nil,self) end
 local function Click(name)
@@ -114,7 +128,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.2" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.3" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -378,6 +392,15 @@ CMarkerMeleeDB=saved
 CharacterMarkerDB=general
 emit("PLAYER_LOGIN")
 assert(s.profile.enabled and not s.profile.border)
+-- Upgrading a retired selection keeps geometry, other favorites and range profiles.
+general.iconStyle={id="skull",rotation=83,percent=118}
+general.iconFavorites={star=true,skull=true,pin=true}
+emit("PLAYER_LOGIN")
+assert(general.iconStyle.id=="original" and general.iconStyle.rotation==83 and general.iconStyle.percent==118)
+assert(not general.iconFavorites.star and not general.iconFavorites.skull and general.iconFavorites.pin)
+assert(m.tex.cmIcon.id=="original" and s.profile.enabled and not s.profile.border)
+general.iconStyle,general.iconFavorites=nil,nil
+emit("PLAYER_LOGIN")
 -- Gallery preview does not edit the live settings. Include a missing atlas.
 combat=false
 emit("PLAYER_REGEN_ENABLED")
@@ -397,15 +420,18 @@ for id,tile in pairs(candidates) do
     tile:OnClick()
     assert(preview.tex.cmIcon.id==id and m.tex.cmIcon.id=="original")
 end
-assert(n==19 and not candidates.double)
+assert(n==17 and not candidates.double)
+for _,id in ipairs({"star","circle","diamond","triangle","moon","square","cross","skull"}) do
+    assert(not candidates[id] and not ns.icons.byID[id])
+end
 assert(ns.icons.Get("removed").id=="original")
 assert(ns.icons.Get("double").id=="original")
 local db=CharacterMarkerDB
 local oldSize, oldPair, oldBorder = db.size, db.doubleArrow, s.profile.border
-candidates.diamond:OnClick()
+candidates.map:OnClick()
 Click("Marcar favorito")
 Click("Favoritos")
-assert(tiles().diamond and not tiles().original)
+assert(tiles().map and not tiles().original)
 Click("Todos")
 Click("Girar 90°")
 assert(math.abs(preview.tex.angle - math.pi/2)<.00001)
@@ -421,9 +447,9 @@ color(.15,1,.25,preview.tex.rim[1])
 Click("Rojo")
 color(1,.15,.15,preview.tex.rim[1])
 Click("Probar doble")
-assert(preview.tex2.shown and preview.tex2.cmIcon.id=="diamond")
+assert(preview.tex2.shown and preview.tex2.cmIcon.id=="map")
 checkOutline(preview.tex2,1,.15,.15)
-assert(preview.tex2.rim[1].mask.path==ns.icons.byID.diamond.texture)
+assert(preview.tex2.rim[1].mask.atlas==ns.icons.byID.map.atlas)
 Click("Probar en personaje · 10 s")
 assert(trialTimer and m.alpha==0 and not db.iconStyle)
 trialTimer()
@@ -440,30 +466,82 @@ assert(not trialTimer and m.alpha==1)
 combat=false
 emit("PLAYER_REGEN_ENABLED")
 Click("Aplicar icono")
-assert(db.iconStyle.id=="diamond" and db.iconStyle.percent==125 and db.iconStyle.rotation==90)
-assert(m.tex.path==ns.icons.byID.diamond.texture)
+assert(db.iconStyle.id=="map" and db.iconStyle.percent==125 and db.iconStyle.rotation==90)
+assert(m.tex.atlas==ns.icons.byID.map.atlas)
 assert(db.size==oldSize and db.doubleArrow==oldPair and s.profile.border==oldBorder)
 Click("Original")
-assert(m.tex.cmIcon.id=="diamond" and preview.tex.cmIcon.id=="original")
+assert(m.tex.cmIcon.id=="map" and preview.tex.cmIcon.id=="original")
 Click("Deshacer")
-assert(preview.tex.cmIcon.id=="diamond")
+assert(preview.tex.cmIcon.id=="map")
 Click("Rango")
 Click("Solo borde")
 target(nil)
 checkOutline(m.tex,1,.8,0)
-assert(m.tex.rim[1].mask.path==ns.icons.byID.diamond.texture)
+assert(m.tex.rim[1].mask.atlas==ns.icons.byID.map.atlas)
 color(1,.8,0,m.tex.rim[1])
 Click("Iconos")
 candidates.ring:OnClick()
 Click("Aplicar icono")
 assert(m.tex.atlas=="Artifacts-PerkRing-Final" and m.tex.rim[1].mask.atlas==m.tex.atlas)
+-- Reuse lines and hide stale layers when switching shapes, filtering or reverting.
+local function visibleLines(tex, count, border)
+    assert(tex.strokes and #tex.strokes>=count)
+    for i,line in ipairs(tex.strokes) do
+        assert(line.shown==(i<=count))
+        if line.shown then
+            assert(line.layer=="ARTWORK" and line.anchor==tex and line.opacity==1)
+            assert(line.x1~=line.x2 or line.y1~=line.y2)
+        end
+        if border and line.shown then
+            assert(line.edge.layer=="BORDER" and line.edge.shown)
+            assert(math.abs(line.edge.thickness-line.thickness-2*s.profile.width)<.00001)
+        else
+            assert(not line.edge or not line.edge.shown)
+        end
+    end
+end
+Click("Dorado")
+for id,count in pairs({openSight=4,pincers=4,corners=8,tip=3,base=4,orbit=16}) do
+    local tile=candidates[id]
+    assert(tile.icon.strokes and ns.icons.Source(tile.icon):find("CharPosition"))
+    visibleLines(tile.image,count,false)
+    tile:OnClick()
+    visibleLines(preview.tex,count,true)
+    assert(not preview.tex.rim[1].shown)
+end
+candidates.openSight:OnClick()
+Click("Marcar favorito")
+Click("Favoritos")
+local compact=tiles().openSight
+assert(compact.badge.shown)
+visibleLines(compact.image,4,false)
+Click("Todos")
+visibleLines(compact.image,0,false)
+Click("Probar en personaje · 10 s")
+assert(trialTimer and m.alpha==0 and db.iconStyle.id=="ring")
+trialTimer()
+Click("Aplicar icono")
+visibleLines(m.tex,4,true)
+color(1,.8,0,m.tex.strokes[1].edge)
+assert(math.abs(m.tex.strokes[1].x1)<.00001)
+assert(m.tex.strokes[1].y1<m.tex.strokes[1].y2 and m.tex.strokes[1].y2<0)
+assert(not m.tex.rim[1].shown)
+local line=m.tex.strokes[1]
+ns.Draw(m,"off",1,db.iconStyle,"green",true)
+visibleLines(m.tex2,4,true)
+color(.15,1,.25,m.tex2.strokes[1].edge)
+ns.Draw(m,"off",1,db.iconStyle,"normal",false)
+visibleLines(m.tex,4,false)
+visibleLines(m.tex2,0,false)
+assert(m.tex.strokes[1]==line)
 Click("Original")
 Click("Aplicar icono")
+visibleLines(m.tex,0,false)
 assert(m.tex.cmIcon.id=="original" and m.h==oldSize and m.w==oldSize/2)
-assert(math.abs(m.tex.angle-math.rad(270)) < .00001 and db.iconFavorites.diamond)
+assert(math.abs(m.tex.angle-math.rad(270)) < .00001 and db.iconFavorites.map)
 Click("Marcador")
 Click("Restablecer marcador")
-assert(not db.iconStyle and db.iconFavorites.diamond)
+assert(not db.iconStyle and db.iconFavorites.map)
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.2 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.3 range and gallery tests passed")

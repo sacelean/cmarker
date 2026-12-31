@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.3 · Foot markers
+
+- Try six custom designs in Icons. Open reticle, Side pointers, Four corners and Orbit frame the feet. Downward tip points at the anchor and Footing underlines it.
+- Keep the twelve native candidates, including the default arrow. The eight raid markers have been retired. A small gold tab now indicates favorites.
+- Saved raid markers revert to the original arrow with their scale and rotation intact. Only retired icons are removed from favorites. Range settings are unchanged.
+
 ### 1.9.0-beta.2 · Visible range outlines
 
 - Draw the outline in solid color using the marker silhouette as a mask. The icon's dark shadow no longer tints each outline layer.

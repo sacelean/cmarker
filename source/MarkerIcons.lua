@@ -1,12 +1,12 @@
--- Only Blizzard atlases and built-in textures. IDs are stable across translations.
+-- Keep IDs stable across translations.
 local _, ns = ...
 local icons = { list = {}, byID = {} }
 ns.icons = icons
 icons.default = { id="original", rotation=0, percent=100 }
 local spanish = GetLocale()=="esES" or GetLocale()=="esMX"
-local function Add(id, es, en, atlas, degrees, texture)
+local function Add(id, es, en, atlas, degrees, strokes)
     local icon = { id=id, name=spanish and es or en, atlas=atlas,
-        texture=texture, angle=math.rad(degrees or 0) }
+        strokes=strokes, angle=math.rad(degrees or 0) }
     icons.list[#icons.list+1] = icon
     icons.byID[id] = icon
 end
@@ -23,13 +23,21 @@ Add("threat", "Peligro", "Threat", "Ping_Marker_Icon_Threat")
 Add("ring", "Anillo", "Ring", "Artifacts-PerkRing-Final")
 Add("sight", "Mira", "Crosshair", "cursor_crosshairs_48")
 Add("plus", "Cruz", "Plus", "common-icon-redx", 45)
-local marks = {
-    {"star","Estrella","Star"}, {"circle","Círculo","Circle"}, {"diamond","Rombo","Diamond"},
-    {"triangle","Triángulo","Triangle"}, {"moon","Luna","Moon"}, {"square","Cuadrado","Square"},
-    {"cross","Aspa","Cross"}, {"skull","Calavera","Skull"},
-}
-for index, mark in ipairs(marks) do
-    Add(mark[1],mark[2],mark[3],nil,0,"Interface\\TargetingFrame\\UI-RaidTargetingIcon_"..index)
+function icons.AddShape(id, es, en, strokes)
+    Add(id, es, en, nil, 0, strokes)
+end
+
+function icons.Source(icon)
+    return icon.atlas or icon.texture or (spanish and "CharPosition · Diseño propio" or "CharPosition · Custom design")
+end
+
+-- Keep scale, rotation and unrelated favorites when upgrading from the first gallery.
+local retired = {"star","circle","diamond","triangle","moon","square","cross","skull"}
+function icons.Migrate(db)
+    for _,id in ipairs(retired) do
+        if db.iconStyle and db.iconStyle.id == id then db.iconStyle.id = "original" end
+        if db.iconFavorites then db.iconFavorites[id] = nil end
+    end
 end
 
 local fallback = "Interface\\Buttons\\Arrow-Down-Up"
@@ -59,10 +67,19 @@ function icons.Style()
     return { id=icons.Get(saved.id).id, rotation=saved.rotation or 0, percent=saved.percent or 100 }
 end
 
--- Cache each texture independently. A change of atlas must also change
--- the eight copies behind it that draw the outline.
-function icons.Paint(tex, icon, rotation)
+-- The transparent texture anchors custom strokes, including the second marker.
+function icons.Paint(parent, tex, icon, rotation, size, rim, width, r, g, b)
+    if icon.strokes then
+        if tex.cmIcon ~= icon then
+            tex:SetTexture(nil)
+            tex:SetRotation(0)
+            tex.cmIcon, tex.cmRotation = icon, nil
+        end
+        icons.DrawStrokes(parent,tex,icon.strokes,rotation,size,rim,width,r,g,b)
+        return
+    end
     if tex.cmIcon ~= icon then
+        icons.HideStrokes(tex)
         if icon.atlas then
             tex:SetAtlas(icon.atlas, false)
         else
@@ -76,6 +93,7 @@ function icons.Paint(tex, icon, rotation)
         tex:SetRotation(icon.angle + math.rad(rotation))
         tex.cmRotation = rotation
     end
+    tex:SetVertexColor(r,g,b)
 end
 
 -- Preview options are transient and never modify range profiles or base colors.
