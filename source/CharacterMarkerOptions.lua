@@ -51,7 +51,7 @@ local function Picker(db, key, enableKey)
     local function Set(color, on)
         db[key] = color
         if enableKey then db[enableKey] = on end
-        ns.Apply()
+        ns.Apply("appearance")
     end
     ColorPickerFrame:SetupColorPickerAndShow({
         r=previous.r, g=previous.g, b=previous.b, hasOpacity=false,
@@ -93,16 +93,37 @@ local function Build()
         if w > 0 and h > 0 then root:SetScale(math.min(1, w/566, h/506)) end
     end
     panel:SetScript("OnSizeChanged", Fit)
+    Fit()
     local general = CreateFrame("Frame", nil, root)
     local alerts = CreateFrame("Frame", nil, root)
     general:SetAllPoints(root)
     alerts:SetAllPoints(root)
     local sync, syncing, rangeTab = {}, false, false
     local gallery, iconTab, preview
-    local function Bind(fn) sync[#sync+1] = fn end
+    local function Bind(fn,owner)
+        sync[#sync+1] = function()
+            if not owner or owner:IsShown() then fn() end
+        end
+    end
+    local function BindMenu(menu,owner,key,spell)
+        local lastValue,lastMode,lastRevision
+        Bind(function()
+            local p=range.profile
+            if spell and not p.caster then return end
+            local revision = spell and caster.revision or 0
+            if lastMode~=p.preset or lastValue~=p[key] or lastRevision~=revision then
+                menu:GenerateMenu()
+                lastMode,lastValue,lastRevision=p.preset,p[key],revision
+            end
+        end,owner)
+    end
     local function DB(parent) return parent == alerts and range.profile or CharacterMarkerDB end
-    local function Action(fn)
-        return function() fn(); ns.Apply() end
+    local changes = {
+        xOffset="position", yOffset="position", mountOffset="position", autoOffset="position",
+        enabled="visibility", onlyCombat="visibility",
+    }
+    local function Action(fn, change)
+        return function() fn(); ns.Apply(change or "appearance") end
     end
 
     local function Check(parent, x, y, key, text, allowed)
@@ -113,13 +134,13 @@ local function Build()
         label:ClearAllPoints()
         label:SetPoint("LEFT",box,"RIGHT",3,0)
         label:SetText(text)
-        box:SetScript("OnClick",Action(function() DB(parent)[key] = box:GetChecked() == true end))
+        box:SetScript("OnClick",Action(function() DB(parent)[key] = box:GetChecked() == true end,changes[key]))
         Bind(function()
             box:SetChecked(DB(parent)[key])
             local on = not allowed or allowed()
             box:SetEnabled(on)
             label:SetAlpha(on and 1 or .4)
-        end)
+        end,parent)
     end
 
     local function Slider(parent, x, y, width, title, low, high, get, set, allowed)
@@ -138,19 +159,21 @@ local function Build()
             v = math.floor(v+.5)
             if v ~= get() then set(v) end
         end)
-        Bind(function()
+        local function syncSlider()
             local v = get()
             local on = not allowed or allowed()
             slider:SetValue(v)
             slider:SetEnabled(on)
             label:SetText(title.."   |cffffd100"..v.."|r")
             label:SetAlpha(on and 1 or .4)
-        end)
+        end
+        Bind(syncSlider,parent)
+        return syncSlider
     end
 
     local function Value(parent, x, y, width, key, title, low, high, allowed)
         Slider(parent,x,y,width,title,low,high,function() return DB(parent)[key] end,
-            function(v) DB(parent)[key] = v; ns.Apply() end,allowed)
+            function(v) DB(parent)[key] = v; ns.Apply(changes[key] or "appearance") end,allowed)
     end
 
     local function Swatch(parent,x,y,key,enableKey,allowed)
@@ -164,7 +187,7 @@ local function Build()
             local on = not allowed or allowed()
             b:SetEnabled(on)
             b:SetAlpha(on and 1 or .4)
-        end)
+        end,parent)
     end
 
     local function Menu(y, title, key, values, format)
@@ -180,7 +203,7 @@ local function Build()
             local function Selected(value) return range.profile[key] == value end
             local function Select(value)
                 range.profile[key] = value
-                ns.Apply()
+                ns.Apply("range")
             end
             for _,value in ipairs(values) do
                 local label=format(value)
@@ -190,7 +213,7 @@ local function Build()
                 rootMenu:CreateRadio(label,Selected,Select,value)
             end
         end)
-        Bind(function() menu:GenerateMenu() end)
+        BindMenu(menu,alerts,key)
     end
 
     Label(root,15,12,"CharPosition  |cffaaaaaa"..C_AddOns.GetAddOnMetadata(addon,"Version").."|r","GameFontNormalLarge")
@@ -221,7 +244,7 @@ local function Build()
     Button(general,15,279,272,L("Restablecer posición","Reset position"),Action(function()
         local db = CharacterMarkerDB
         db.xOffset,db.yOffset,db.mountOffset = 0,0,0
-    end))
+    end,"position"))
     Check(general,14,313,"useCustomColor",L("Color personalizado","Custom color"))
     Swatch(general,241,313,"customColor","useCustomColor")
     Button(general,15,341,272,L("Usar color de clase","Use class color"),Action(function()
@@ -237,14 +260,14 @@ local function Build()
         CharacterMarkerDB.useSecondCustomColor = false
     end))
     Bind(function() resetSecond:SetEnabled(Double()) end)
-    Button(general,15,464,272,L("Restablecer marcador","Reset marker"),Action(ns.ResetGeneral))
+    Button(general,15,464,272,L("Restablecer marcador","Reset marker"),Action(ns.ResetGeneral,"visibility"))
 
     local spec = Label(alerts,16,79,"","GameFontNormal",270)
     Check(alerts,14,99,"enabled",L("Activar aviso de rango","Enable range alert"))
     Label(alerts,16,130,L("El aviso funciona mientras se vea el marcador.",
         "Alerts work whenever the marker is visible."),"GameFontHighlightSmall",270)
     local function PresetButton(key,x,width,title)
-        local button=Button(alerts,x,155,width,title,Action(function() range.Preset(key) end))
+        local button=Button(alerts,x,155,width,title,Action(function() range.Preset(key) end,"range"))
         -- Use the same selected state as the outline and full-marker buttons.
         Bind(function() button:SetEnabled(range.profile.preset~=key) end)
     end
@@ -279,7 +302,7 @@ local function Build()
                 "Yards are approximate. With no reference the outline turns gold."))
         end
     end)
-    Button(alerts,15,464,272,L("Restablecer rango","Reset range"),Action(range.Reset))
+    Button(alerts,15,464,272,L("Restablecer rango","Reset range"),Action(range.Reset,"range"))
 
     -- Independent simulation. It never writes to the live range state.
     Label(root,311,15,L("Vista previa","Preview"),"GameFontNormalLarge")
@@ -317,6 +340,7 @@ local function Build()
     controls:SetAllPoints(root)
     local caption = Label(controls,311,237,"","GameFontNormal",239)
     local sim, distance = "noReference", 4
+    local drawSimulation, syncDistance
     local function Limits()
         local p=range.profile
         local entry=p.caster and caster.Get("damage")
@@ -331,15 +355,15 @@ local function Build()
             if state == "near" then distance = limit - 1 end
             if state=="safe" then distance=math.floor((limit+maximum)/2) end
             if state=="far" then distance=math.min(100,maximum+3) end
-            refresh()
+            drawSimulation()
         end
     end
     local near=Button(controls,311,260,77,L("Dentro","In range"),Test("near"))
     local safe=Button(controls,390,260,81,L("Óptima","Good"),Test("safe"))
     Button(controls,473,260,77,L("Fuera","Far"),Test("far"))
     Button(controls,311,288,239,states.noReference,Test("noReference"))
-    Slider(controls,315,323,231,L("Simular distancia (yd)","Simulate distance (yd)"),0,100,
-        function() return distance end,function(v) distance=v; sim="distance"; refresh() end)
+    syncDistance = Slider(controls,315,323,231,L("Simular distancia (yd)","Simulate distance (yd)"),0,100,
+        function() return distance end,function(v) distance=v; sim="distance"; drawSimulation() end)
     local help=Label(controls,311,365,L("La simulación usa 5 yd para melee. En el juego se usa una habilidad cuerpo a cuerpo o, si no la hay, una estimación.",
         "The preview simulates melee at 5 yd. In game, a melee ability is used when available. Otherwise, range is estimated."),"GameFontHighlightSmall",239)
     local live=Label(controls,311,411,L("Estado en el juego","Live status"),"GameFontNormal")
@@ -355,7 +379,7 @@ local function Build()
             local function Selected(id) return (range.profile[kind] or 0)==id end
             local function Select(id)
                 range.profile[kind]=id~=0 and id or nil
-                ns.Apply()
+                ns.Apply("range")
             end
             rootMenu:CreateRadio("Auto · "..SpellLabel(caster.Auto(kind)),Selected,Select,0)
             for _,entry in ipairs(caster.List(kind)) do
@@ -366,7 +390,7 @@ local function Build()
                 rootMenu:CreateRadio(L("No disponible","Unavailable"),Selected,Select,id)
             end
         end)
-        Bind(function() if range.profile.caster then menu:GenerateMenu() end end)
+        BindMenu(menu,selectors,kind,true)
     end
     SpellMenu("damage",L("Enemigo","Enemy"),363)
     SpellMenu("healing",L("Aliado","Ally"),393)
@@ -374,18 +398,35 @@ local function Build()
         local enabled=range.profile.caster==true
         help:SetShown(not enabled)
         live:SetShown(not enabled)
-        selectors:SetShown(enabled)
         near:SetText(enabled and L("Cerca","Close") or L("Dentro","In range"))
         safe:SetEnabled(enabled)
     end)
     status = Label(controls,311,435,"","GameFontHighlightSmall",239)
+    drawSimulation = function()
+        local p = range.profile
+        if not syncing then syncDistance() end
+        local state = sim
+        if sim == "distance" then
+            local close,maximum=Limits()
+            if distance<=close then state="near"
+            elseif p.caster and not caster.Get("damage") then state="noReference"
+            elseif distance<=maximum then state="safe"
+            else state="far" end
+        elseif state=="safe" and not p.caster then state="near" end
+        if not p.enabled and not rangeTab then state = "off" end
+        local scale = ns.DrawPreview(preview,state,ns.icons.Style(),nil,CharacterMarkerDB.doubleArrow)
+        local example = not p.enabled and rangeTab and L(" (prueba)"," (test)") or ""
+        local label=p.caster and state=="near" and L("Demasiado cerca","Too close") or states[state]
+        caption:SetText(label..example..(scale<1 and "  ·  "..math.floor(scale*100).."%" or ""))
+    end
+
     refresh = function()
         if syncing or not range.profile then return end
         syncing = true
-        Fit()
         local p = range.profile
         general:SetShown(not rangeTab and not iconTab)
         controls:SetShown(not iconTab)
+        selectors:SetShown(not iconTab and p.caster==true)
         if gallery then gallery.frame:SetShown(iconTab) end
         alerts:SetShown(rangeTab)
         tab1:SetEnabled(rangeTab or iconTab)
@@ -400,19 +441,7 @@ local function Build()
             syncing=false
             return
         end
-        local state = sim
-        if sim == "distance" then
-            local close,maximum=Limits()
-            if distance<=close then state="near"
-            elseif p.caster and not caster.Get("damage") then state="noReference"
-            elseif distance<=maximum then state="safe"
-            else state="far" end
-        elseif state=="safe" and not p.caster then state="near" end
-        if not p.enabled and not rangeTab then state = "off" end
-        local scale = ns.DrawPreview(preview,state,ns.icons.Style(),nil,CharacterMarkerDB.doubleArrow)
-        local example = not p.enabled and rangeTab and L(" (prueba)"," (test)") or ""
-        local label=p.caster and state=="near" and L("Demasiado cerca","Too close") or states[state]
-        caption:SetText(label..example..(scale<1 and "  ·  "..math.floor(scale*100).."%" or ""))
+        drawSimulation()
         ns.UpdateStatus()
         syncing = false
     end

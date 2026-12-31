@@ -164,7 +164,11 @@ guard:SetScript("OnEvent", icons.Stop)
 
 function icons.Try(style,mode,double)
     if InCombatLockdown() then return end
-    icons.Stop()
+    if expiry then
+        ns.Draw(trial, "off", 1, style, mode, double)
+        ns.Position(trial)
+        return
+    end
     if not trial then
         trial = ns.CreateMarker(UIParent)
         trial:Hide()

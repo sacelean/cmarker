@@ -111,11 +111,10 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
         db.iconOffsets = db.iconOffsets or {}
         db.iconOffsets[draft.id] = {x=draft.x,y=draft.y}
         db.iconStyle={id=draft.id,rotation=draft.rotation,percent=draft.percent}
-        ns.Apply()
+        ns.Apply("icon")
     end)
     local selected, normal = {.51,.34,.10,1}, {.095,.135,.18,1}
-    local function Draw()
-        local fav = CharacterMarkerDB.iconFavorites or {}
+    local function DrawTiles(fav)
         local shown = 0
         for _,icon in ipairs(icons.list) do
             if (not favoritesOnly or fav[icon.id]) and icons.Get(icon.id)==icon then
@@ -136,6 +135,14 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
         empty:SetShown(shown==0)
         count:SetText((favoritesOnly and L("Favoritos","Favorites") or L("Disponibles","Available")).." · "..shown)
         filter:SetText(favoritesOnly and L("Todos","All") or L("Favoritos","Favorites"))
+    end
+    local lastID, lastFilter, lastFavorite
+    local function Draw()
+        local fav = CharacterMarkerDB.iconFavorites or {}
+        if draft.id~=lastID or favoritesOnly~=lastFilter or fav[draft.id]~=lastFavorite then
+            DrawTiles(fav)
+            lastID,lastFilter,lastFavorite=draft.id,favoritesOnly,fav[draft.id]
+        end
         local icon=icons.Get(draft.id)
         name:SetText(icon.name)
         asset:SetText(icons.Source(icon))

@@ -1,5 +1,10 @@
 # CharPosition changelog
 
+### 1.9.0-beta.13 · Lighter marker and settings updates
+
+- Separate appearance and position changes from live range checks. Skip unchanged anchors, marker dimensions and line geometry.
+- Update the distance preview independently and avoid rebuilding unaffected menus and gallery tiles. Adjustments during a trial keep the original ten-second timer.
+
 ### 1.9.0-beta.12 · Range and marker fixes
 
 - Use another learned melee attack when the watched spell stops giving a result. Restricted values remain neutral.

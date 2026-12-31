@@ -147,6 +147,8 @@ end
 
 function ns.Position(frame)
     local x,y = Coordinates(frame)
+    if x == frame.lastX and y == frame.lastY then return end
+    frame.lastX,frame.lastY = x,y
     frame:ClearAllPoints()
     frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
 end
@@ -246,16 +248,19 @@ function ns.Draw(f, state, scale, style, mode, double)
     if double == nil then double = db.doubleArrow end
     local h = db.size * (scale or 1) * style.percent / 100
     local side = IconSide(h,double)
-    f.tex2:ClearAllPoints()
-    if icon.id == "original" then
-        -- Preserve the exact 1.8 marker footprint.
-        f:SetSize(h/2, h)
-        f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
-        f.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
-    else
-        f:SetSize(side, side)
-        f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, side*OVERLAP)
-        f.tex2:SetSize(side*SECOND_SCALE, side*SECOND_SCALE)
+    if f.layoutIcon ~= icon or f.layoutHeight ~= h or f.layoutDouble ~= double then
+        f.layoutIcon, f.layoutHeight, f.layoutDouble = icon, h, double
+        f.tex2:ClearAllPoints()
+        if icon.id == "original" then
+            -- Preserve the exact 1.8 marker footprint.
+            f:SetSize(h/2, h)
+            f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
+            f.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
+        else
+            f:SetSize(side, side)
+            f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, side*OVERLAP)
+            f.tex2:SetSize(side*SECOND_SCALE, side*SECOND_SCALE)
+        end
     end
     local tint = melee.Tint(state)
     local rim = p.border and tint
@@ -291,8 +296,10 @@ local function Enable()
         marker:SetFrameLevel(1)
     end
     marker:Show()
+    local before = melee.state
     melee.Sync()
-    ResizeMarker()
+    -- A state transition already redrew the marker in Publish.
+    if before == melee.state then ResizeMarker() end
     ns.SyncPosition()
 end
 
@@ -302,8 +309,18 @@ local function Disable()
     ns.SyncPosition()
 end
 
-function ns.Apply()
-    if CharacterMarkerDB.enabled and (not CharacterMarkerDB.onlyCombat or InCombatLockdown()) then
+-- Cosmetic edits never change range subscriptions or sample a unit.
+function ns.Apply(change)
+    if change == "position" then
+        ns.SyncPosition()
+    elseif change == "appearance" or change == "icon" then
+        if marker and marker:IsShown() then ResizeMarker() end
+        if change == "icon" then ns.SyncPosition() end
+    elseif change == "range" then
+        local before = melee.state
+        melee.Sync()
+        if before == melee.state and marker and marker:IsShown() then ResizeMarker() end
+    elseif CharacterMarkerDB.enabled and (not CharacterMarkerDB.onlyCombat or InCombatLockdown()) then
         Enable()
     else
         Disable()

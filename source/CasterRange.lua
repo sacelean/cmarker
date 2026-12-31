@@ -1,5 +1,5 @@
 local _,ns = ...
-local caster = {}
+local caster = {revision=0}
 ns.caster = caster
 
 -- Prefer ordinary targeted spells over utility spells with exceptional ranges.
@@ -26,6 +26,7 @@ local function Add(kind,id,info)
 end
 
 function caster.Scan()
+    caster.revision = caster.revision + 1
     for key,list in pairs(lists) do wipe(list); wipe(indexed[key]); auto[key]=nil end
     local book = C_SpellBook
     if not book.GetNumSpellBookSkillLines then return end

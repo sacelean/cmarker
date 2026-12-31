@@ -43,34 +43,48 @@ function icons.HideStrokes(tex, first)
     end
 end
 
-local function Stroke(line, tex, x1,y1,x2,y2, thickness, r,g,b)
+local function Place(line, tex, x1,y1,x2,y2, thickness)
     -- Extend the ends for square caps, so adjacent strokes meet after rotation.
     local dx,dy = x2-x1,y2-y1
     local cap = thickness*.5 / math.sqrt(dx*dx+dy*dy)
     line:SetStartPoint("CENTER",tex,x1-dx*cap,y1-dy*cap)
     line:SetEndPoint("CENTER",tex,x2+dx*cap,y2+dy*cap)
     line:SetThickness(thickness)
-    line:SetColorTexture(r,g,b,1)
-    line:Show()
 end
 
+-- Cache line coordinates separately from fill, outline color and visibility.
 function icons.DrawStrokes(parent,tex,strokes,rotation,size,rim,width,r,g,b)
-    tex.strokes = tex.strokes or {}
-    local angle = math.rad(rotation)
-    local c,s = size*math.cos(angle),size*math.sin(angle)
-    local thickness = math.max(1,size*.08)
-    for i,p in ipairs(strokes) do
-        local line = tex.strokes[i] or parent:CreateLine(nil,"ARTWORK")
-        tex.strokes[i] = line
-        local x1,y1 = p[1]*c-p[2]*s,p[1]*s+p[2]*c
-        local x2,y2 = p[3]*c-p[4]*s,p[3]*s+p[4]*c
-        Stroke(line,tex,x1,y1,x2,y2,thickness,r,g,b)
+    local lines = tex.strokes or {}
+    tex.strokes = lines
+    local changed = tex.shape ~= strokes or tex.shapeAngle ~= rotation or tex.shapeSize ~= size
+    if changed or (rim and tex.edgeWidth ~= width) then
+        local angle = math.rad(rotation)
+        local c,s = size*math.cos(angle),size*math.sin(angle)
+        local thickness = math.max(1,size*.08)
+        for i,p in ipairs(strokes) do
+            local line = lines[i] or parent:CreateLine(nil,"ARTWORK")
+            lines[i] = line
+            local x1,y1 = p[1]*c-p[2]*s,p[1]*s+p[2]*c
+            local x2,y2 = p[3]*c-p[4]*s,p[3]*s+p[4]*c
+            if changed then Place(line,tex,x1,y1,x2,y2,thickness) end
+            if rim then
+                line.edge = line.edge or parent:CreateLine(nil,"BORDER")
+                Place(line.edge,tex,x1,y1,x2,y2,thickness+2*width)
+            end
+        end
+        tex.shape,tex.shapeAngle,tex.shapeSize = strokes,rotation,size
+        tex.edgeWidth = rim and width or nil
+        icons.HideStrokes(tex,#strokes+1)
+    end
+    for i=1,#strokes do
+        local line = lines[i]
+        line:SetColorTexture(r,g,b,1)
+        line:Show()
         if rim then
-            line.edge = line.edge or parent:CreateLine(nil,"BORDER")
-            Stroke(line.edge,tex,x1,y1,x2,y2,thickness+2*width,rim.r,rim.g,rim.b)
+            line.edge:SetColorTexture(rim.r,rim.g,rim.b,1)
+            line.edge:Show()
         elseif line.edge then
             line.edge:Hide()
         end
     end
-    icons.HideStrokes(tex,#strokes+1)
 end
