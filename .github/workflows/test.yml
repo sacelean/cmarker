@@ -1,0 +1,23 @@
+name: CharPosition checks
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Lua 5.1 and ZIP
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lua5.1 zip
+      - name: Run range, rendering and performance tests
+        run: lua5.1 tests/melee.lua
+      - name: Check installer and release archive offline
+        run: bash tests/package.sh
