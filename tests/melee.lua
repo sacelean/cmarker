@@ -11,6 +11,10 @@ local methods = {}
 for _,k in ipairs({"SetFrameStrata","SetFrameLevel","EnableMouse","SetAllPoints","SetAtlas",
     "SetDesaturated","SetRotation","ClearAllPoints","SetWidth","SetAlpha","SetColorTexture",
     "SetScale","SetValueStep","SetObeyStepOnDrag","SetJustifyH","SetScrollMode"}) do methods[k]=noop end
+function methods:GetFrameLevel() return 2 end
+function methods:SetUnit(unit) self.unit=unit end
+function methods:SetPortraitZoom(n) self.zoom=n end
+function methods:SetFacing(angle) self.facing=angle end
 function methods:SetAlpha(v) self.alpha=v end
 function methods:GetAlpha() return self.alpha or 1 end
 function methods:SetRotation(v) self.angle=v end
@@ -100,6 +104,7 @@ function issecretvalue(v) return v==secret end
 function UnitClass() return "",class end
 function UnitExists(u) return units[u]~=nil end
 function UnitCanAttack(_,u) return units[u]~="ally" end
+function UnitCanAssist(_,u) return units[u]=="ally" end
 function UnitIsDeadOrGhost(u) return units[u]=="dead" end
 function IsMounted() return false end
 function GetCameraZoom() return 20 end
@@ -128,7 +133,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.3" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.4" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -221,7 +226,7 @@ assert(not preview.tex.rim[1].shown)
 Click("Sin objetivo")
 checkOutline(preview.tex,1,.8,0)
 for _,w in ipairs(widgets) do
-    if w.kind=="Slider" and w.max==45 then
+    if w.kind=="Slider" and w.max==100 then
         w:SetValue(1)
         color(.2,.9,.3,preview.tex.rim[1])
         w:SetValue(45)
@@ -269,7 +274,7 @@ class,spec="PRIEST",257
 emit("PLAYER_LOGIN")
 state("off")
 assert(s.profile.border and not s.profile.enabled)
-Click("Caster / Healer")
+Click("Proximidad")
 state("unknown")
 assert(timers[.2] and s.item==33278)
 items.target=true
@@ -542,6 +547,161 @@ assert(math.abs(m.tex.angle-math.rad(270)) < .00001 and db.iconFavorites.map)
 Click("Marcador")
 Click("Restablecer marcador")
 assert(not db.iconStyle and db.iconFavorites.map)
+-- Player preview and per-icon deltas are independent of the global camera offset.
+local playerModel
+for _,f in ipairs(frames) do if f.kind=="PlayerModel" then playerModel=f end end
+assert(playerModel.shown and playerModel.unit=="player" and playerModel.zoom==0)
+Click("Solo icono")
+assert(not playerModel.shown and preview.y==0)
+Click("Personaje")
+assert(playerModel.shown and preview.y<0)
+Click("Iconos")
+local delta={}
+for _,w in ipairs(widgets) do
+    if w.kind=="Slider" and w.max==60 then delta[#delta+1]=w end
+end
+assert(#delta==2)
+local mx,my=m.x,m.y
+candidates.pincers:OnClick()
+delta[1]:SetValue(13)
+delta[2]:SetValue(-6)
+assert(m.x==mx and m.y==my and preview.x==13 and preview.y==-53)
+Click("Probar en personaje · 10 s")
+for _,f in ipairs(frames) do
+    if f.tex and f~=preview and f~=m and f.shown then
+        assert(f.x==mx+13 and f.y==my-6)
+    end
+end
+Click("Aplicar icono")
+assert(m.x==mx+13 and m.y==my-6 and db.xOffset==0 and db.yOffset==0)
+candidates.map:OnClick()
+Click("Aplicar icono")
+assert(m.x==mx and m.y==my)
+candidates.pincers:OnClick()
+assert(preview.x==13)
+Click("Centrar")
+assert(preview.x==0)
+Click("Deshacer")
+assert(preview.tex.cmIcon.id=="map" and db.iconOffsets.pincers.x==13)
+
+-- Spellbook fixtures use different maxima, a passive and an off-spec spell.
+Enum={SpellBookSpellBank={Player=0},SpellBookItemType={Spell=1}}
+local bookIDs={585,2061,589,1001,1002,1003}
+local names={[585]="Castigo",[2061]="Sanación relámpago",[589]="Dolor"}
+known[585],known[2061],known[589]=40,40,30
+known[1001],known[1002],known[1003]=55,55,25
+function C_SpellBook.GetNumSpellBookSkillLines() return 1 end
+function C_SpellBook.GetSpellBookSkillLineInfo()
+    return {itemIndexOffset=0,numSpellBookItems=#bookIDs}
+end
+function C_SpellBook.GetSpellBookItemInfo(index,bank)
+    local id=bookIDs[index]
+    assert(bank==0)
+    return {spellID=id,isPassive=id==1001,isOffSpec=id==1002,itemType=1}
+end
+function C_Spell.GetSpellInfo(id)
+    return {name=names[id] or tostring(id),minRange=id==1003 and 10 or 0,maxRange=known[id]}
+end
+function C_Spell.SpellHasRange() return true end
+function C_Spell.IsSpellHelpful(id) return id==2061 end
+function C_Spell.IsSpellHarmful(id) return id~=2061 end
+local probesByUnit={}
+function C_Spell.IsSpellInRange(id,u)
+    if probesByUnit[u]~=nil then return probesByUnit[u] end
+    return spells[id]
+end
+Click("Rango")
+target("enemy")
+items.target,spells[585],spells[2061]=true,true,false
+Click("Caster / Healer")
+assert(s.profile.caster and #ns.caster.List("damage")==3 and s.reference.id==585)
+state("near")
+checkOutline(m.tex,1,.46,.04)
+items.target=false
+timers[.2]()
+state("safe")
+assert(not m.tex.rim[1].shown)
+spells[585]=false
+timers[.2]()
+state("far")
+checkOutline(m.tex,1,.15,.15)
+items.target="blocked"
+timers[.2]()
+state("far")
+spells[585]=true
+timers[.2]()
+state("inRangeOnly")
+assert(not m.tex.rim[1].shown)
+spells[585]=secret
+timers[.2]()
+state("unknown")
+target("ally")
+state("far")
+assert(s.reference.id==2061)
+spells[2061]=true
+timers[.2]()
+state("safe")
+items.target,spells[589]=false,false
+target("enemy")
+menu["Dolor (0–30 yd)"]()
+state("far")
+assert(s.reference.id==589)
+for _,w in ipairs(widgets) do
+    if w.kind=="Slider" and w.max==100 then
+        w:SetValue(6); checkOutline(preview.tex,1,.46,.04)
+        w:SetValue(30); assert(not preview.tex.rim[1].shown)
+        w:SetValue(31); checkOutline(preview.tex,1,.15,.15)
+    end
+end
+menu["1003 (10–25 yd)"]()
+spells[1003]=false
+assert(s.item==17626 and ns.caster.Limit(s.reference)==10)
+timers[.2]()
+state("far")
+items.target="blocked"
+timers[.2]()
+state("unknown")
+items.target=false
+menu["~15 yd"]()
+state("far")
+menu["Auto · Castigo (0–40 yd)"]()
+spells[585]=true
+emit("SPELLS_CHANGED")
+state("safe")
+menu["Cualquier jefe"]()
+items.boss1,items.boss2=false,false
+probesByUnit.boss1,probesByUnit.boss2=true,false
+timers[.2]()
+state("safe")
+items.boss2=true
+timers[.2]()
+state("near")
+items.boss2=false
+probesByUnit.boss1,probesByUnit.boss2=false,false
+timers[.2]()
+state("far")
+target(nil)
+menu["Objetivo actual"]()
+state("none")
+checkOutline(m.tex,1,.8,0)
+assert(not timers[.2])
+spec=256
+emit("PLAYER_SPECIALIZATION_CHANGED","player")
+assert(not s.profile.caster)
+spec=257
+emit("PLAYER_SPECIALIZATION_CHANGED","player")
+assert(s.profile.caster and s.profile.yards==15)
+-- Each class takes its range from the learned spell, including changes after talents.
+for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=361469,
+    HUNTER=19434,MAGE=133,MONK=117952,PALADIN=20271,PRIEST=585,ROGUE=185565,
+    SHAMAN=188196,WARLOCK=686,WARRIOR=57755}) do
+    class,bookIDs,known[id]=token,{id,1001,1002},25
+    emit("SPELLS_CHANGED")
+    assert(s.reference.id==id and s.reference.max==25)
+    known[id]=38
+    emit("SPELLS_CHANGED")
+    assert(s.reference.max==38)
+end
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.3 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.4 range and gallery tests passed")

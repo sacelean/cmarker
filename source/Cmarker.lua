@@ -90,7 +90,7 @@ function ns.Position(frame)
         yOffset = (CharacterMarkerDB.yOffset or DEFAULT_YOFFSET) + mountDelta
     end
     frame:ClearAllPoints()
-    frame:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
+    frame:SetPoint("CENTER", UIParent, "CENTER", xOffset+(frame.iconX or 0), yOffset+(frame.iconY or 0))
 end
 
 local function RepositionMarker()
@@ -189,6 +189,8 @@ function ns.Draw(f, state, scale, style, mode, double)
     local db, p = CharacterMarkerDB, melee.profile
     style = style or db.iconStyle or icons.default
     local icon = icons.Get(style.id)
+    if style.x then f.iconX,f.iconY = style.x,style.y
+    else f.iconX,f.iconY = icons.Offset(icon.id) end
     if double == nil then double = db.doubleArrow end
     local h = db.size * (scale or 1) * style.percent / 100
     local side = h * (double and .60 or .82)

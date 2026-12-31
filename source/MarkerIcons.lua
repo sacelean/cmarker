@@ -62,9 +62,18 @@ function icons.Get(id)
     return icons.list[1]
 end
 
+function icons.Offset(id)
+    local offsets = CharacterMarkerDB.iconOffsets
+    local offset = offsets and offsets[id]
+    if offset then return offset.x,offset.y end
+    return 0,0
+end
+
 function icons.Style()
     local saved = CharacterMarkerDB.iconStyle or {}
-    return { id=icons.Get(saved.id).id, rotation=saved.rotation or 0, percent=saved.percent or 100 }
+    local id = icons.Get(saved.id).id
+    local x,y = icons.Offset(id)
+    return { id=id, rotation=saved.rotation or 0, percent=saved.percent or 100, x=x, y=y }
 end
 
 -- The transparent texture anchors custom strokes, including the second marker.
@@ -102,9 +111,19 @@ local colors = {
 }
 function icons.Border(mode) return colors[mode] end
 
-function ns.PreviewScale(style,double)
-    local limit = double and style.id~="original" and 96 or 142
-    return math.min(1,limit/(CharacterMarkerDB.size*style.percent/100))
+-- Keep the same origin when comparing offsets. Fit oversized markers to the sample.
+function ns.DrawPreview(preview,state,style,mode,double)
+    local size = CharacterMarkerDB.size*style.percent/100
+    local tall = double and style.id~="original"
+    local anchor = preview.playerVisible and -47 or 0
+    local top = size*.5 + style.y
+    local bottom = size*(tall and .78 or double and .70 or .5) - style.y
+    local scale = math.min(1,(86-anchor)/math.max(1,top),(86+anchor)/math.max(1,bottom),
+        112/(size*.5+math.abs(style.x)))
+    preview:ClearAllPoints()
+    preview:SetPoint("CENTER",preview.sample,"CENTER",style.x*scale,anchor+style.y*scale)
+    ns.Draw(preview,state,scale,style,mode,double)
+    return scale
 end
 
 local trial, expiry, previousAlpha

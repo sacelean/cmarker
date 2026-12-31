@@ -1,5 +1,6 @@
 -- Only subscribe to range changes while the visible marker uses melee colors.
 local _, ns = ...
+local caster = ns.caster
 local melee = {}
 ns.melee = melee
 
@@ -63,6 +64,7 @@ function melee.Initialize()
         db.specs[melee.specID] = profile
     end
     melee.profile = profile
+    if profile.caster then caster.Scan() end
 end
 
 function melee.Reset()
@@ -70,12 +72,17 @@ function melee.Reset()
     CMarkerMeleeDB.specs[melee.specID] = melee.profile
 end
 
-function melee.Preset(caster)
+function melee.Preset(ranged, proximityOnly)
     local p = melee.profile
-    p.enabled, p.yards, p.border = true, caster and 8 or 0, caster
+    p.caster = ranged and not proximityOnly
+    p.enabled, p.yards, p.border = true, ranged and 8 or 0, ranged
     p.baseIn, p.baseOut = false, false
     local red, green = RGB(nil,1,.15,.15), RGB(nil,.15,1,.25)
-    p.inRange, p.outOfRange = caster and red or green, caster and green or red
+    p.inRange, p.outOfRange = ranged and red or green, ranged and green or red
+    if p.caster then
+        caster.Scan()
+        p.inRange, p.outOfRange = RGB(nil,1,.46,.04), red
+    end
 end
 
 function melee.Swap()
@@ -116,6 +123,9 @@ local function SelectProbe()
     local yards = melee.profile.yards
     spell, item = nil, nil
     wipe(candidates)
+    if melee.profile.caster then
+        yards = caster.Limit(caster.Get("damage"))
+    end
     if yards == 0 then
         local _, class = UnitClass("player")
         if abilities[class] then
@@ -140,13 +150,43 @@ local function SelectProbe()
     melee.spell, melee.item = spell, item
 end
 
+-- Hostile safety distance is independent of the spell's actual cast range.
+-- Allies only use the friendly spell, so standing near the healer is safe.
+local function CheckCaster(unit,enemy)
+    local entry = caster.Get(enemy and "damage" or "healing")
+    if melee.profile.unit~="bosses" then melee.reference=entry end
+    if not enemy then
+        if Read(UnitCanAssist("player",unit))~=true then return "invalid" end
+        if not entry then return "unknown" end
+    end
+    local close
+    if enemy and item and C_Item.IsItemInRange then
+        local ok,value=pcall(C_Item.IsItemInRange,item,unit)
+        if ok then close=Read(value) end
+        if close then return "near" end
+    end
+    local inside=caster.Test(entry,unit)
+    if inside==nil then return "unknown" end
+    if inside then
+        if enemy and close==nil then return "inRangeOnly" end
+        return "safe"
+    end
+    -- A false check on a spell with a minimum does not tell us which end failed.
+    if entry.min>0 and (not enemy or close==nil or caster.Limit(entry)<entry.min) then
+        return "unknown"
+    end
+    return "far"
+end
+
 local function Check(unit)
     local exists = UnitExists(unit)
     if issecretvalue and issecretvalue(exists) then return "unknown" end
     if not exists then return "none" end
     local enemy, dead = Read(UnitCanAttack("player",unit)), Read(UnitIsDeadOrGhost(unit))
     if enemy == nil or dead == nil then return "unknown" end
-    if not enemy or dead then return "invalid" end
+    if dead then return "invalid" end
+    if melee.profile.caster then return CheckCaster(unit,enemy) end
+    if not enemy then return "invalid" end
     local ok, value
     if spell then
         -- A learned spell may be unavailable in the current form.
@@ -168,6 +208,7 @@ end
 
 local function Sample()
     local unit = melee.profile.unit
+    melee.reference = melee.profile.caster and caster.Get("damage") or nil
     if unit ~= "bosses" then return Check(unit) end
     -- If any boss is near, the nearest is near. Never claim all are far
     -- while a live boss has an unavailable range check.
@@ -175,8 +216,10 @@ local function Sample()
     for _, token in ipairs(bosses) do
         local result = Check(token)
         if result == "near" then return result end
-        if result == "unknown" then state = result end
-        if result == "far" and state ~= "unknown" then state = result end
+        if result=="safe" then state=result end
+        if result=="inRangeOnly" and state~="safe" then state=result end
+        if result=="unknown" and state~="safe" and state~="inRangeOnly" then state=result end
+        if result=="far" and (state=="none" or state=="invalid") then state=result end
         if result == "invalid" and state == "none" then state = result end
     end
     return state
@@ -191,10 +234,11 @@ local function Watch(id)
 end
 
 local function Refresh()
-    local lastSpell = melee.spell
+    local lastSpell, lastRef = melee.spell, melee.reference
     local result = active and Sample() or "off"
-    if lastSpell ~= melee.spell and ns.UpdateStatus then ns.UpdateStatus() end
+    if (lastSpell~=melee.spell or lastRef~=melee.reference) and ns.UpdateStatus then ns.UpdateStatus() end
     local valid = result == "near" or result == "far" or result == "unknown"
+    valid = valid or result=="safe" or result=="inRangeOnly"
     local eventDriven = valid and spell and melee.profile.unit == "target" and C_Spell.EnableSpellRangeCheck
     Watch(eventDriven and spell or nil)
     -- Only current-target spells emit native range events.
@@ -221,6 +265,7 @@ frame:SetScript("OnEvent", function(_, event, id, result, checked)
         return
     end
     if event == "SPELLS_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" then
+        if melee.profile.caster then caster.Scan(); ns.SyncOptions() end
         SelectProbe()
         if ns.UpdateStatus then ns.UpdateStatus() end
     end
@@ -236,6 +281,7 @@ function melee.Sync()
         frame:UnregisterAllEvents()
         active, melee.unit = enabled, p.unit
         if active then
+            if p.caster then caster.Scan() end
             frame:RegisterEvent("SPELLS_CHANGED")
             frame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
             frame:RegisterEvent("SPELL_RANGE_CHECK_UPDATE")

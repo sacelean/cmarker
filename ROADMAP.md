@@ -15,3 +15,10 @@
 - [x] Retirar las ocho marcas de banda y añadir seis diseños propios para señalar los pies.
 - [ ] Comparar los seis diseños en movimiento y sobre áreas de daño con bordes de 1, 3 y 5 px.
 - [ ] Comprobar la disponibilidad de los atlas en Retail y elegir con Jordi los favoritos para la versión final.
+
+## Personaje y alcance de hechizos · 1.9.0-beta.4
+
+- [x] Mostrar el modelo del personaje, ocultarlo a voluntad y guardar un ajuste X/Y por icono.
+- [x] Distinguir cercanía, distancia cómoda y fuera de alcance. Elegir referencias de daño y de ayuda del libro de hechizos por especialización.
+- [ ] Validar en Retail la posición de los pies según la raza, el zoom, la forma y la montura.
+- [ ] Validar en combate los avisos de cercanía y alcance con objetivo, foco, jefe y aliados.

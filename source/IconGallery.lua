@@ -39,7 +39,12 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
         tile.badge:SetPoint("TOPRIGHT",-3,-3)
         tile.badge:SetSize(8,4)
         tile.badge:SetColorTexture(1,.8,0,1)
-        tile:SetScript("OnClick",Change(function() draft.id=tile.icon.id end))
+        tile:SetScript("OnClick",Change(function()
+            if draft.id~=tile.icon.id then
+                draft.id=tile.icon.id
+                draft.x,draft.y=icons.Offset(draft.id)
+            end
+        end))
         tile:SetScript("OnEnter",function(self)
             self.bg:SetColorTexture(.3,.35,.42,1)
             GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
@@ -65,17 +70,22 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
         refresh()
     end)
     Button(page,179,343,108,L("Original","Original"),Change(function()
-        draft={id="original",percent=100,rotation=0}
+        draft={id="original",percent=100,rotation=0,x=0,y=0}
         favoritesOnly=false
     end))
-    Slider(page,18,379,265,L("Escala (%)","Scale (%)"),50,150,
+    Slider(page,18,379,124,L("Escala (%)","Scale (%)"),50,150,
         function() return draft.percent end,function(value) draft.percent=value; Update() end)
-    Slider(page,18,423,265,L("Rotación (°)","Rotation (°)"),0,359,
+    Slider(page,159,379,124,L("Rotación (°)","Rotation (°)"),0,359,
         function() return draft.rotation end,function(value) draft.rotation=value; Update() end)
-    Button(page,15,466,132,L("Girar 90°","Rotate 90°"),Change(function()
+    Slider(page,18,423,124,L("Offset X","Offset X"),-60,60,
+        function() return draft.x end,function(v) draft.x=v; Update() end)
+    Slider(page,159,423,124,L("Offset Y","Offset Y"),-60,60,
+        function() return draft.y end,function(v) draft.y=v; Update() end)
+    Button(page,15,466,91,L("Girar 90°","Rotate 90°"),Change(function()
         draft.rotation=(draft.rotation+90)%360
     end))
-    Button(page,151,466,136,L("Deshacer","Revert"),function() Reload(); refresh() end)
+    Button(page,108,466,86,L("Centrar","Center"),Change(function() draft.x,draft.y=0,0 end))
+    Button(page,196,466,91,L("Deshacer","Revert"),function() Reload(); refresh() end)
 
     local active = Label(page,311,237,"","GameFontNormal",239)
     local modes = {}
@@ -88,8 +98,8 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
     Mode("green",392,291,77,L("Verde","Green"))
     Mode("red",472,291,78,L("Rojo","Red"))
     local pair = Button(page,311,322,239,"",Change(function() double=not double end))
-    Label(page,311,356,L("Colores y doble marcador solo para la prueba. Aplicar guarda el icono, la escala y la rotación.",
-        "Colors and double markers are for testing only. Apply saves the icon, scale and rotation."),"GameFontHighlightSmall",239)
+    Label(page,311,356,L("Aplicar guarda el ajuste X/Y de este icono. El color y el doble marcador son de prueba.",
+        "Apply saves X/Y for this icon. Colors and double markers are for testing only."),"GameFontHighlightSmall",239)
     local info = Label(page,311,406,"","GameFontHighlightSmall",239)
     local trial = Button(page,311,436,239,"",function()
         if icons.Testing() then icons.Stop() else icons.Try(draft,mode,double) end
@@ -97,7 +107,10 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
     end)
     local apply = Button(page,311,466,239,L("Aplicar icono","Apply icon"),function()
         icons.Stop()
-        CharacterMarkerDB.iconStyle={id=draft.id,rotation=draft.rotation,percent=draft.percent}
+        local db = CharacterMarkerDB
+        db.iconOffsets = db.iconOffsets or {}
+        db.iconOffsets[draft.id] = {x=draft.x,y=draft.y}
+        db.iconStyle={id=draft.id,rotation=draft.rotation,percent=draft.percent}
         ns.Apply()
     end)
     local selected, normal = {.51,.34,.10,1}, {.095,.135,.18,1}
@@ -131,15 +144,15 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
         pair:SetText(double and L("Probar uno solo","Try single marker") or L("Probar doble","Try double marker"))
         local saved=icons.Style()
         local changed=draft.id~=saved.id or draft.rotation~=saved.rotation or draft.percent~=saved.percent
+            or draft.x~=saved.x or draft.y~=saved.y
         apply:SetEnabled(changed or icons.Testing())
         trial:SetEnabled(not InCombatLockdown())
         trial:SetText(icons.Testing() and L("Detener prueba","Stop test") or L("Probar en personaje · 10 s","Try on character · 10 s"))
         info:SetText(InCombatLockdown() and L("Prueba disponible fuera de combate.","Test available out of combat.")
             or L("Guardado · ","Saved · ")..icons.Get(saved.id).name)
         local size=CharacterMarkerDB.size*draft.percent/100
-        local scale=ns.PreviewScale(draft,double)
+        local scale=ns.DrawPreview(preview,"off",draft,mode,double)
         active:SetText(icon.name.."  ·  "..math.floor(size+.5).." px"..(scale<1 and "  ("..math.floor(scale*100).."%)" or ""))
-        ns.Draw(preview,"off",scale,draft,mode,double)
     end
     return {frame=page, draw=Draw, reload=Reload}
 end
