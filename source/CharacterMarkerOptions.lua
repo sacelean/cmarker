@@ -244,25 +244,8 @@ local function Build()
     Check(alerts,14,125,"combatOnly",L("Avisar solo en combate","Alert only in combat"))
     local function PresetButton(key,x,width,title)
         local button=Button(alerts,x,155,width,title,Action(function() range.Preset(key) end))
-        -- Keep the selection visible independently of hover and combat status.
-        local edges={}
-        for _,side in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
-            local edge=button:CreateTexture(nil,"OVERLAY")
-            edge:SetColorTexture(1,.8,0,1)
-            edge:SetPoint(side,button,side,0,0)
-            if side=="TOP" or side=="BOTTOM" then edge:SetSize(width,2)
-            else edge:SetSize(2,24) end
-            edges[#edges+1]=edge
-        end
-        local tick=button:CreateTexture(nil,"OVERLAY")
-        tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
-        tick:SetSize(18,18)
-        tick:SetPoint("TOPRIGHT",button,"TOPRIGHT",1,9)
-        Bind(function()
-            local selected=range.profile.preset==key
-            tick:SetShown(selected)
-            for _,edge in ipairs(edges) do edge:SetShown(selected) end
-        end)
+        -- Use the same selected state as the outline and full-marker buttons.
+        Bind(function() button:SetEnabled(range.profile.preset~=key) end)
     end
     PresetButton("caster",15,116,"Caster / Healer")
     PresetButton("proximity",132,83,L("Proximidad","Proximity"))

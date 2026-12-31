@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.8 · Range buttons and character preview
+
+- Show the selected range preset with the same native button appearance as Outline and Full arrow. Remove the custom frame and check mark. Clicking the selected preset can no longer overwrite manual changes.
+- Lower the original arrow by another 14 UI units in the character preview. Fit the rotated arrow to the panel so the default single arrow keeps its full size.
+- Keep the live marker, ten-second trial, other icons, icon-only view and saved settings unchanged.
+
 ### 1.9.0-beta.7 · Selected range preset
 
 - Mark the selected Caster / Healer, Proximity or Melee button with a gold outline and check mark.
