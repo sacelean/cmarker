@@ -11,6 +11,12 @@ local methods = {}
 for _,k in ipairs({"SetFrameStrata","SetFrameLevel","EnableMouse","SetAllPoints","SetAtlas",
     "SetDesaturated","SetRotation","ClearAllPoints","SetWidth","SetAlpha","SetColorTexture",
     "SetScale","SetValueStep","SetObeyStepOnDrag","SetJustifyH","SetScrollMode"}) do methods[k]=noop end
+function methods:SetAlpha(v) self.alpha=v end
+function methods:GetAlpha() return self.alpha or 1 end
+function methods:SetRotation(v) self.angle=v end
+function methods:SetTexture(v) self.path=v; self.atlas=nil end
+function methods:SetAtlas(v) self.atlas=v; self.path=nil end
+function methods:SetTexCoord(...) self.coords={...} end
 function methods:RegisterEvent(e) self.events[e]=true end
 methods.RegisterUnitEvent = methods.RegisterEvent
 function methods:UnregisterEvent(e) self.events[e]=nil end
@@ -95,7 +101,17 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.8.0" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.1" end}
+C_Texture={GetAtlasInfo=function(name)
+    if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
+    return {width=32,height=32}
+end}
+local trialTimer
+function C_Timer.NewTimer(duration,fn)
+    assert(duration==10 and not trialTimer)
+    trialTimer=fn
+    return {Cancel=function() trialTimer=nil end}
+end
 SlashCmdList={}
 Settings={RegisterCanvasLayoutCategory=function(p) panel=p end,RegisterAddOnCategory=noop}
 ColorPickerFrame={SetupColorPickerAndShow=function(self,info) self.info=info end,
@@ -312,6 +328,90 @@ CMarkerMeleeDB=saved
 CharacterMarkerDB=general
 emit("PLAYER_LOGIN")
 assert(s.profile.enabled and not s.profile.border)
+-- Gallery preview does not edit the live settings. Include a missing atlas.
+combat=false
+emit("PLAYER_REGEN_ENABLED")
+local function tiles()
+    local t={}
+    for _,w in ipairs(widgets) do
+        if w.icon and w.shown then t[w.icon.id]=w end
+    end
+    return t
+end
+assert(not next(tiles()))
+Click("Iconos")
+local candidates=tiles()
+local n=0
+for id,tile in pairs(candidates) do
+    n=n+1
+    tile:OnClick()
+    assert(preview.tex.cmIcon.id==id and m.tex.cmIcon.id=="original")
+end
+assert(n==19 and not candidates.double)
+assert(ns.icons.Get("removed").id=="original")
+assert(ns.icons.Get("double").id=="original")
+local db=CharacterMarkerDB
+local oldSize, oldPair, oldBorder = db.size, db.doubleArrow, s.profile.border
+candidates.diamond:OnClick()
+Click("Marcar favorito")
+Click("Favoritos")
+assert(tiles().diamond and not tiles().original)
+Click("Todos")
+Click("Girar 90°")
+assert(math.abs(preview.tex.angle - math.pi/2)<.00001)
+for _,w in ipairs(widgets) do
+    if w.max==150 then w:SetValue(125) end
+end
+Click("Clase")
+color(1,1,1,preview.tex)
+Click("Dorado")
+color(1,.8,0,preview.tex.rim[1])
+Click("Verde")
+color(.15,1,.25,preview.tex.rim[1])
+Click("Rojo")
+color(1,.15,.15,preview.tex.rim[1])
+Click("Probar doble")
+assert(preview.tex2.shown and preview.tex2.cmIcon.id=="diamond")
+assert(preview.tex2.rim[1].cmIcon.id=="diamond")
+Click("Probar en personaje · 10 s")
+assert(trialTimer and m.alpha==0 and not db.iconStyle)
+trialTimer()
+assert(not trialTimer and m.alpha==1)
+m:SetAlpha(.7)
+Click("Probar en personaje · 10 s")
+Click("Detener prueba")
+assert(not trialTimer and m.alpha==.7)
+m:SetAlpha(1)
+Click("Probar en personaje · 10 s")
+combat=true
+emit("PLAYER_REGEN_DISABLED")
+assert(not trialTimer and m.alpha==1)
+combat=false
+emit("PLAYER_REGEN_ENABLED")
+Click("Aplicar icono")
+assert(db.iconStyle.id=="diamond" and db.iconStyle.percent==125 and db.iconStyle.rotation==90)
+assert(m.tex.path==ns.icons.byID.diamond.texture)
+assert(db.size==oldSize and db.doubleArrow==oldPair and s.profile.border==oldBorder)
+Click("Original")
+assert(m.tex.cmIcon.id=="diamond" and preview.tex.cmIcon.id=="original")
+Click("Deshacer")
+assert(preview.tex.cmIcon.id=="diamond")
+Click("Rango")
+Click("Solo borde")
+target(nil)
+assert(m.tex.rim[1].cmIcon.id=="diamond")
+color(1,.8,0,m.tex.rim[1])
+Click("Iconos")
+candidates.ring:OnClick()
+Click("Aplicar icono")
+assert(m.tex.atlas=="Artifacts-PerkRing-Final" and m.tex.rim[1].atlas==m.tex.atlas)
+Click("Original")
+Click("Aplicar icono")
+assert(m.tex.cmIcon.id=="original" and m.h==oldSize and m.w==oldSize/2)
+assert(math.abs(m.tex.angle-math.rad(270)) < .00001 and db.iconFavorites.diamond)
+Click("Marcador")
+Click("Restablecer marcador")
+assert(not db.iconStyle and db.iconFavorites.diamond)
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.8.0 tests passed")
+print("CharPosition 1.9.0-beta.1 range and gallery tests passed")

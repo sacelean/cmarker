@@ -81,6 +81,7 @@ local function Build()
     general:SetAllPoints(root)
     alerts:SetAllPoints(root)
     local sync, syncing, rangeTab = {}, false, false
+    local gallery, iconTab, preview
     local function Bind(fn) sync[#sync+1] = fn end
     local function DB(parent) return parent == alerts and range.profile or CharacterMarkerDB end
     local function Action(fn)
@@ -167,8 +168,21 @@ local function Build()
     end
 
     Label(root,15,12,"CharPosition  |cffaaaaaa"..C_AddOns.GetAddOnMetadata(addon,"Version").."|r","GameFontNormalLarge")
-    local tab1 = Button(root,14,42,135,L("Marcador","Marker"),function() rangeTab=false; refresh() end)
-    local tab2 = Button(root,152,42,135,L("Rango","Range"),function() rangeTab=true; refresh() end)
+    local function OpenTab(tab)
+        ns.icons.Stop()
+        rangeTab,iconTab = tab=="range",tab=="icons"
+        if iconTab then
+            if not gallery then
+                gallery = ns.BuildGallery(root,preview,Label,Button,Slider,L,refresh)
+            else
+                gallery.reload()
+            end
+        end
+        refresh()
+    end
+    local tab1 = Button(root,14,42,96,L("Marcador","Marker"),function() OpenTab("marker") end)
+    local tab2 = Button(root,113,42,84,L("Rango","Range"),function() OpenTab("range") end)
+    local tab3 = Button(root,200,42,87,L("Iconos","Icons"),function() OpenTab("icons") end)
     Label(general,16,79,L("Toda la cuenta","Account-wide"),"GameFontNormal")
     Check(general,14,99,"enabled",L("Activar marcador","Enable marker"))
     Check(general,14,126,"onlyCombat",L("Mostrar solo en combate","Show only in combat"))
@@ -228,9 +242,11 @@ local function Build()
     local bg = sample:CreateTexture(nil,"BACKGROUND")
     bg:SetAllPoints(sample)
     bg:SetColorTexture(.08,.105,.15,1)
-    local preview = ns.CreateMarker(sample)
+    preview = ns.CreateMarker(sample)
     preview:SetPoint("CENTER",sample,"CENTER",0,0)
-    local caption = Label(root,311,237,"","GameFontNormal",239)
+    local controls = CreateFrame("Frame",nil,root)
+    controls:SetAllPoints(root)
+    local caption = Label(controls,311,237,"","GameFontNormal",239)
     local sim, distance = "none", 4
     local function Test(state)
         return function()
@@ -241,35 +257,43 @@ local function Build()
             refresh()
         end
     end
-    Button(root,311,260,116,L("Dentro","In range"),Test("near"))
-    Button(root,431,260,119,L("Fuera","Out of range"),Test("far"))
-    Button(root,311,288,116,states.none,Test("none"))
-    Button(root,431,288,119,states.unknown,Test("unknown"))
-    Slider(root,315,323,231,L("Simular distancia (yd)","Simulate distance (yd)"),0,45,
+    Button(controls,311,260,116,L("Dentro","In range"),Test("near"))
+    Button(controls,431,260,119,L("Fuera","Out of range"),Test("far"))
+    Button(controls,311,288,116,states.none,Test("none"))
+    Button(controls,431,288,119,states.unknown,Test("unknown"))
+    Slider(controls,315,323,231,L("Simular distancia (yd)","Simulate distance (yd)"),0,45,
         function() return distance end,function(v) distance=v; sim="distance"; refresh() end)
-    Label(root,311,365,L("La prueba de melee usa 5 yd. Los botones Caster y Melee aplican colores y alcance a esta especialización.",
+    Label(controls,311,365,L("La prueba de melee usa 5 yd. Los botones Caster y Melee aplican colores y alcance a esta especialización.",
         "Melee tests use 5 yd. Caster and Melee apply colors and range to this specialization."),"GameFontHighlightSmall",239)
-    Label(root,311,411,L("Estado en el juego","Live status"),"GameFontNormal")
-    status = Label(root,311,435,"","GameFontHighlightSmall",239)
+    Label(controls,311,411,L("Estado en el juego","Live status"),"GameFontNormal")
+    status = Label(controls,311,435,"","GameFontHighlightSmall",239)
     refresh = function()
         if syncing or not range.profile then return end
         syncing = true
         Fit()
         local p = range.profile
-        general:SetShown(not rangeTab)
+        general:SetShown(not rangeTab and not iconTab)
+        controls:SetShown(not iconTab)
+        if gallery then gallery.frame:SetShown(iconTab) end
         alerts:SetShown(rangeTab)
-        tab1:SetEnabled(rangeTab)
+        tab1:SetEnabled(rangeTab or iconTab)
+        tab3:SetEnabled(not iconTab)
         tab2:SetEnabled(not rangeTab)
         border:SetEnabled(not p.border)
         full:SetEnabled(p.border)
         spec:SetText(L("Especialización · ","Specialization · ")..(range.specName or L("Sin especialización","None")))
         for _, fn in ipairs(sync) do fn() end
+        if iconTab then
+            gallery.draw()
+            syncing=false
+            return
+        end
         local state = sim
         if sim == "distance" then
             state = distance <= (p.yards == 0 and 5 or p.yards) and "near" or "far"
         end
         if not p.enabled and not rangeTab then state = "off" end
-        local scale = math.min(1, 142 / CharacterMarkerDB.size)
+        local scale = ns.PreviewScale(ns.icons.Style(), CharacterMarkerDB.doubleArrow)
         ns.Draw(preview,state,scale)
         local example = not p.enabled and rangeTab and L(" (prueba)"," (test)") or ""
         caption:SetText(states[state]..example..(scale<1 and "  ·  "..math.floor(scale*100).."%" or ""))

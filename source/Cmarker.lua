@@ -4,7 +4,7 @@ local melee = ns.melee
 -- Defaults
 local DEFAULT_SIZE    = 47
 local DEFAULT_YOFFSET = -75
-local ROTATION        = 3 * math.pi / 2
+local icons = ns.icons
 local SECOND_ARROW_OVERLAP_FACTOR = 0.9
 local SECOND_ARROW_WIDTH_FACTOR = 0.45
 local SECOND_ARROW_HEIGHT_FACTOR = 1.1
@@ -79,8 +79,7 @@ local function CalcOffsetFromZoom()
     return HYPERBOLA_A / zoom + HYPERBOLA_B
 end
 
-local function RepositionMarker()
-    if not marker then return end
+function ns.Position(frame)
     local xOffset = CharacterMarkerDB.xOffset or 0
     local mountDelta = IsMounted() and (CharacterMarkerDB.mountOffset or 0) or 0
     local yOffset
@@ -89,8 +88,13 @@ local function RepositionMarker()
     else
         yOffset = (CharacterMarkerDB.yOffset or DEFAULT_YOFFSET) + mountDelta
     end
-    marker:ClearAllPoints()
-    marker:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
+    frame:ClearAllPoints()
+    frame:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
+end
+
+local function RepositionMarker()
+    if marker then ns.Position(marker) end
+    icons.Reposition()
 end
 
 local function StartZoomTicker()
@@ -110,23 +114,12 @@ local function StopZoomTicker()
     end
 end
 
--- Both the panel and live marker use the same atlas and geometry.
-local function Arrow(parent, layer)
-    local tex = parent:CreateTexture(nil, layer)
-    if not pcall(tex.SetAtlas, tex, "CovenantSanctum-Renown-Arrow-Depressed") then
-        tex:SetTexture("Interface\\BUTTONS\\Arrow-Down-Up")
-    end
-    tex:SetDesaturated(true)
-    tex:SetRotation(ROTATION)
-    return tex
-end
-
 function ns.CreateMarker(parent, name)
     local f = CreateFrame("Frame", name, parent)
     f:EnableMouse(false)
-    f.tex = Arrow(f, "ARTWORK")
+    f.tex = f:CreateTexture(nil, "ARTWORK")
     f.tex:SetAllPoints(f)
-    f.tex2 = Arrow(f, "ARTWORK")
+    f.tex2 = f:CreateTexture(nil, "ARTWORK")
     return f
 end
 
@@ -139,9 +132,10 @@ local function SetOutline(parent, tex, color, width)
     end
     if not tex.rim then
         tex.rim = {}
-        for i=1,8 do tex.rim[i] = Arrow(parent, "BORDER") end
+        for i=1,8 do tex.rim[i] = parent:CreateTexture(nil, "BORDER") end
     end
     for i, edge in ipairs(tex.rim) do
+        icons.Paint(edge,tex.cmIcon,tex.cmRotation)
         local angle = i * math.pi / 4
         edge:ClearAllPoints()
         local x,y = width * math.cos(angle), width * math.sin(angle)
@@ -152,22 +146,39 @@ local function SetOutline(parent, tex, color, width)
     end
 end
 
-function ns.Draw(f, state, scale)
+function ns.Draw(f, state, scale, style, mode, double)
     local db, p = CharacterMarkerDB, melee.profile
-    local h = db.size * (scale or 1)
-    f:SetSize(h/2, h)
+    style = style or db.iconStyle or icons.default
+    local icon = icons.Get(style.id)
+    if double == nil then double = db.doubleArrow end
+    local h = db.size * (scale or 1) * style.percent / 100
+    icons.Paint(f.tex, icon, style.rotation)
     f.tex2:ClearAllPoints()
-    f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
-    f.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
+    if icon.id == "original" then
+        -- Preserve the exact 1.8 marker footprint.
+        f:SetSize(h/2, h)
+        f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
+        f.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
+    else
+        local side = h * (double and .60 or .82)
+        f:SetSize(side, side)
+        f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, side*.12)
+        f.tex2:SetSize(side*.88, side*.88)
+    end
     local tint = melee.Tint(state)
     local rim = p.border and tint
     local width = p.width * (scale or 1)
     local base = db.useCustomColor and db.customColor
     if not p.border and tint then base = tint end
+    if mode then
+        rim = icons.Border(mode)
+        if mode == "class" then base = nil end
+    end
     if base then f.tex:SetVertexColor(base.r, base.g, base.b)
     else f.tex:SetVertexColor(GetClassColor()) end
     SetOutline(f, f.tex, rim, width)
-    if db.doubleArrow then
+    if double then
+        icons.Paint(f.tex2,icon,style.rotation)
         f.tex2:Show()
         local second = db.useSecondCustomColor and db.secondCustomColor or base
         if second then f.tex2:SetVertexColor(second.r, second.g, second.b)
@@ -175,7 +186,7 @@ function ns.Draw(f, state, scale)
     else
         f.tex2:Hide()
     end
-    SetOutline(f, f.tex2, db.doubleArrow and rim, width)
+    SetOutline(f, f.tex2, double and rim, width)
 end
 
 local function ResizeMarker()
@@ -213,7 +224,9 @@ function ns.Apply()
 end
 
 function ns.ResetGeneral()
+    local favorites = CharacterMarkerDB.iconFavorites
     wipe(CharacterMarkerDB)
+    CharacterMarkerDB.iconFavorites = favorites
     InitializeDB()
 end
 

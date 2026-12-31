@@ -1,5 +1,13 @@
 # CharPosition changelog
 
+### 1.9.0-beta.1 · Native marker gallery
+
+- Open Settings → AddOns → CharPosition → Icons to browse up to 20 native markers. The original arrow remains the default. Missing atlases are skipped.
+- Hover for the resource name, mark favorites, rotate, scale or compare class color, three outline colors and a second marker.
+- Try the preview on your character for 10 seconds outside combat. Stop it manually or enter combat to restore the live marker.
+- Apply saves the icon, rotation and scale for the account. Test colors and the double marker preview leave existing preferences alone. Select Original and Apply to return to the original arrow.
+- This test build uses the same Cmarker folder as 1.8.0. Install one version at a time.
+
 ### 1.8.0 · Range alerts and live marker preview
 
 - Configure the marker and range alerts in Settings → AddOns → CharPosition. Spanish and English panels include a separate preview and live status.
