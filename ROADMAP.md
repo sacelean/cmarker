@@ -2,7 +2,7 @@
 
 ## Aviso de rango y vista previa · 1.8.0
 
-- [x] En «Solo borde», usar dorado WoW (`#FFCC00`) si el aviso está activo y no hay objetivo de referencia. Conservar el relleno, el grosor elegido y los colores independientes de la doble flecha. Si existe objetivo pero se desconoce el rango, mantener el aspecto habitual.
+- [x] En «Solo borde», usar dorado WoW (`#FFCC00`) para «Sin referencia» si el aviso está activo y falta el objetivo o se desconoce el rango. Conservar el relleno, el grosor elegido y los colores independientes de la doble flecha. En «Flecha completa», conservar el color habitual en ambos casos.
 - [x] Mantener activación, solo en combate, autoajuste por zoom, tamaño, desplazamientos X/Y y de montura, color de clase o personalizado, doble flecha, color independiente y botones de restablecimiento. Separar el restablecimiento del rango del general.
 - [x] Al añadir perfiles de especialización, heredar los ajustes de rango del personaje. Conservar los valores de la cuenta y no sobrescribir colores personalizados al cambiar de modo.
 - [x] Configurar el rango dentro del panel y trasladar allí el diagnóstico. Revisar cualquier retirada de funciones con Jordi antes de aplicarla.

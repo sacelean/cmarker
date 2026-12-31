@@ -94,7 +94,7 @@ end
 local gold = { r=1, g=.8, b=0 }
 function melee.Tint(state)
     local p = melee.profile
-    if state == "none" and p.border then return gold end
+    if state == "noReference" and p.border then return gold end
     if state == "near" and not p.baseIn then return p.inRange end
     if state == "far" and not p.baseOut then return p.outOfRange end
 end
@@ -106,6 +106,9 @@ local requested = {}
 melee.state = "off"
 
 local function Publish(state)
+    -- Only the sampler needs to distinguish an empty unit from a failed check.
+    -- Keep retrying unavailable checks, but present a single neutral state.
+    if state=="none" or state=="unknown" then state="noReference" end
     if melee.state == state then return end
     melee.state = state
     ns.Redraw()

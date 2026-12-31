@@ -134,7 +134,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.5" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.6" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -179,6 +179,7 @@ color(1,.1,.1)
 emit("SPELL_RANGE_CHECK_UPDATE",6552,true,false)
 normal()
 emit("SPELL_RANGE_CHECK_UPDATE",6552,secret,true)
+state("noReference")
 normal()
 spells[6552]=nil
 known[1464],spells[1464]=5,false
@@ -187,14 +188,14 @@ assert(watched[1464] and not watched[6552])
 state("far")
 known[1464]=30
 emit("SPELLS_CHANGED")
-state("unknown")
+state("noReference")
 spells[6552]=true
 target("ally")
 state("invalid")
 target("dead")
 normal()
 target(nil)
-state("none")
+state("noReference")
 normal()
 Click("Solo borde")
 local rim=m.tex.rim[1]
@@ -222,9 +223,16 @@ checkOutline(preview.tex,.2,.9,.3)
 checkOutline(preview.tex2,.2,.9,.3)
 Click("Fuera")
 checkOutline(preview.tex,1,.1,.1)
-Click("Sin datos")
-assert(not preview.tex.rim[1].shown)
-Click("Sin objetivo")
+local neutralButtons=0
+for _,w in ipairs(widgets) do
+    assert(w.title~="Sin datos" and w.title~="Sin objetivo")
+    if w.title=="Sin referencia" then
+        neutralButtons=neutralButtons+1
+        assert(w.w==239)
+    end
+end
+assert(neutralButtons==1)
+Click("Sin referencia")
 checkOutline(preview.tex,1,.8,0)
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==100 then
@@ -234,12 +242,18 @@ for _,w in ipairs(widgets) do
         color(1,.1,.1,preview.tex.rim[1])
     end
 end
-state("none")
+state("noReference")
 color(1,.8,0,rim)
 target("enemy")
 state("near")
 normal()
 color(.2,.9,.3,rim)
+emit("SPELL_RANGE_CHECK_UPDATE",6552,secret,true)
+state("noReference")
+checkOutline(m.tex,1,.8,0)
+checkOutline(m.tex2,1,.8,0)
+emit("SPELL_RANGE_CHECK_UPDATE",6552,true,true)
+state("near")
 Click("Habitual")
 assert(not rim.shown)
 Click("Habitual")
@@ -276,7 +290,7 @@ emit("PLAYER_LOGIN")
 state("off")
 assert(s.profile.border and not s.profile.enabled)
 Click("Proximidad")
-state("unknown")
+state("noReference")
 assert(timers[.2] and s.item==33278)
 items.target=true
 timers[.2]()
@@ -298,20 +312,32 @@ state("far")
 for _,bad in ipairs({"blocked",secret}) do
     items.target=bad
     timers[.2]()
-    state("unknown")
-    assert(not rim.shown)
+    state("noReference")
+    checkOutline(m.tex,1,.8,0)
+    normal()
+    assert(timers[.2])
 end
+-- Losing the target stops the timer even when the displayed state is unchanged.
+target(nil)
+state("noReference")
+assert(not timers[.2])
+checkOutline(m.tex,1,.8,0)
+target("enemy")
+assert(timers[.2])
+items.target=true
+timers[.2]()
+state("near")
 target("ally")
 assert(not timers[.2])
 menu["Cualquier jefe"]()
-state("none")
+state("noReference")
 units.boss1,units.boss2="enemy","enemy"
 items.boss1,items.boss2=false,true
 emit("INSTANCE_ENCOUNTER_ENGAGE_UNIT")
 state("near")
 items.boss2=nil
 timers[.2]()
-state("unknown")
+state("noReference")
 items.boss2=false
 timers[.2]()
 state("far")
@@ -320,7 +346,7 @@ items.boss1=true
 timers[.2]()
 state("near")
 menu["Foco"]()
-state("none")
+state("noReference")
 units.focus,items.focus="enemy",false
 emit("PLAYER_FOCUS_CHANGED")
 state("far")
@@ -342,7 +368,7 @@ for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==5 then
         for width=1,5 do
             w:SetValue(width)
-            Click("Sin objetivo")
+            Click("Sin referencia")
             assert(preview.tex.rim[1]==testRim)
             -- The double arrow is scaled to stay inside the preview after lowering it.
             local scale=preview.h/CharacterMarkerDB.size
@@ -356,7 +382,7 @@ Click("Dentro")
 checkOutline(preview.tex,1,.15,.15)
 Click("Fuera")
 checkOutline(preview.tex,.15,1,.25)
-Click("Sin objetivo")
+Click("Sin referencia")
 checkOutline(preview.tex,1,.8,0)
 assert(not m.tex.rim[1].shown)
 assert(not timers[.2] and m.shown)
@@ -685,7 +711,8 @@ state("inRangeOnly")
 assert(not m.tex.rim[1].shown)
 spells[585]=secret
 timers[.2]()
-state("unknown")
+state("noReference")
+checkOutline(m.tex,1,.8,0)
 target("ally")
 state("far")
 assert(s.reference.id==2061)
@@ -711,7 +738,7 @@ timers[.2]()
 state("far")
 items.target="blocked"
 timers[.2]()
-state("unknown")
+state("noReference")
 items.target=false
 menu["~15 yd"]()
 state("far")
@@ -733,7 +760,7 @@ timers[.2]()
 state("far")
 target(nil)
 menu["Objetivo actual"]()
-state("none")
+state("noReference")
 checkOutline(m.tex,1,.8,0)
 assert(not timers[.2])
 spec=256
@@ -755,4 +782,4 @@ for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=36
 end
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.5 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.6 range and gallery tests passed")

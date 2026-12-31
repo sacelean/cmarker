@@ -1,5 +1,10 @@
 # CharPosition changelog
 
+### 1.9.0-beta.6 · One neutral range state
+
+- Use one “No reference” button and live status when the target is missing or its range cannot be determined.
+- Both cases show the WoW gold outline in outline mode and keep the normal marker color in full-marker mode. Saved colors and range profiles stay unchanged.
+
 ### 1.9.0-beta.5 · Original arrow preview alignment
 
 - Lower the original arrow by 8 UI units when the character model is visible in the preview.
