@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.2 · Visible range outlines
+
+- Draw the outline in solid color using the marker silhouette as a mask. The icon's dark shadow no longer tints each outline layer.
+- Keep the existing marker fill, double marker colors and 1–5 px width. The preview and live marker use the same rendering code.
+- Show when the live alert is paused outside combat. Preview buttons remain available.
+
 ### 1.9.0-beta.1 · Native marker gallery
 
 - Open Settings → AddOns → CharPosition → Icons to browse up to 20 native markers. The original arrow remains the default. Missing atlases are skipped.

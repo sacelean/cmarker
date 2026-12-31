@@ -17,6 +17,19 @@ function methods:SetRotation(v) self.angle=v end
 function methods:SetTexture(v) self.path=v; self.atlas=nil end
 function methods:SetAtlas(v) self.atlas=v; self.path=nil end
 function methods:SetTexCoord(...) self.coords={...} end
+function methods:GetAtlas() return self.atlas end
+function methods:GetTexture() return self.path end
+function methods:GetRotation() return self.angle end
+function methods:CreateMaskTexture() return CreateFrame("MaskTexture",nil,self) end
+function methods:AddMaskTexture(mask)
+    assert(mask.kind=="MaskTexture" and self.parent==mask.parent and not self.mask)
+    self.mask=mask
+end
+function methods:SetColorTexture(r,g,b,a)
+    self.solid=true
+    self.rgb={r,g,b}
+    self.opacity=a
+end
 function methods:RegisterEvent(e) self.events[e]=true end
 methods.RegisterUnitEvent = methods.RegisterEvent
 function methods:UnregisterEvent(e) self.events[e]=nil end
@@ -101,7 +114,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.1" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.2" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -167,19 +180,32 @@ Click("Solo borde")
 local rim=m.tex.rim[1]
 color(1,.8,0,rim)
 assert(rim.shown and m.tex2.rim[1].shown)
+local function checkOutline(tex,r,g,b)
+    assert(#tex.rim==8)
+    for _,edge in ipairs(tex.rim) do
+        assert(edge.shown and edge.solid and edge.opacity==1)
+        assert(not edge.atlas and not edge.path, "artwork must never darken the solid outline")
+        assert(edge.mask and edge.mask.atlas==tex.atlas and edge.mask.path==tex.path)
+        assert(edge.mask.angle==tex.angle and edge.angle==tex.angle)
+        color(r,g,b,edge)
+    end
+end
+checkOutline(m.tex,1,.8,0)
+checkOutline(m.tex2,1,.8,0)
 local preview
 for _,f in ipairs(frames) do
     if f.tex and f~=m then preview=f end
 end
 assert(preview)
 Click("Dentro")
-color(.2,.9,.3,preview.tex.rim[1])
+checkOutline(preview.tex,.2,.9,.3)
+checkOutline(preview.tex2,.2,.9,.3)
 Click("Fuera")
-color(1,.1,.1,preview.tex.rim[1])
+checkOutline(preview.tex,1,.1,.1)
 Click("Sin datos")
 assert(not preview.tex.rim[1].shown)
 Click("Sin objetivo")
-color(1,.8,0,preview.tex.rim[1])
+checkOutline(preview.tex,1,.8,0)
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==45 then
         w:SetValue(1)
@@ -286,6 +312,30 @@ menu["Melee automático"]()
 assert(s.item==8149)
 Click("Avisar solo en combate")
 state("off")
+local paused=false
+for _,f in ipairs(frames) do
+    if f.title and f.title:find("Aviso en pausa fuera de combate",1,true) then paused=true end
+end
+assert(paused)
+local testRim=preview.tex.rim[1]
+for _,w in ipairs(widgets) do
+    if w.kind=="Slider" and w.max==5 then
+        for width=1,5 do
+            w:SetValue(width)
+            Click("Sin objetivo")
+            assert(preview.tex.rim[1]==testRim)
+            assert(math.abs(testRim.x-width/math.sqrt(2)) < .001)
+            checkOutline(preview.tex,1,.8,0)
+        end
+    end
+end
+Click("Dentro")
+checkOutline(preview.tex,1,.15,.15)
+Click("Fuera")
+checkOutline(preview.tex,.15,1,.25)
+Click("Sin objetivo")
+checkOutline(preview.tex,1,.8,0)
+assert(not m.tex.rim[1].shown)
 assert(not timers[.2] and m.shown)
 combat=true
 emit("PLAYER_REGEN_DISABLED")
@@ -372,7 +422,8 @@ Click("Rojo")
 color(1,.15,.15,preview.tex.rim[1])
 Click("Probar doble")
 assert(preview.tex2.shown and preview.tex2.cmIcon.id=="diamond")
-assert(preview.tex2.rim[1].cmIcon.id=="diamond")
+checkOutline(preview.tex2,1,.15,.15)
+assert(preview.tex2.rim[1].mask.path==ns.icons.byID.diamond.texture)
 Click("Probar en personaje · 10 s")
 assert(trialTimer and m.alpha==0 and not db.iconStyle)
 trialTimer()
@@ -399,12 +450,13 @@ assert(preview.tex.cmIcon.id=="diamond")
 Click("Rango")
 Click("Solo borde")
 target(nil)
-assert(m.tex.rim[1].cmIcon.id=="diamond")
+checkOutline(m.tex,1,.8,0)
+assert(m.tex.rim[1].mask.path==ns.icons.byID.diamond.texture)
 color(1,.8,0,m.tex.rim[1])
 Click("Iconos")
 candidates.ring:OnClick()
 Click("Aplicar icono")
-assert(m.tex.atlas=="Artifacts-PerkRing-Final" and m.tex.rim[1].atlas==m.tex.atlas)
+assert(m.tex.atlas=="Artifacts-PerkRing-Final" and m.tex.rim[1].mask.atlas==m.tex.atlas)
 Click("Original")
 Click("Aplicar icono")
 assert(m.tex.cmIcon.id=="original" and m.h==oldSize and m.w==oldSize/2)
@@ -414,4 +466,4 @@ Click("Restablecer marcador")
 assert(not db.iconStyle and db.iconFavorites.diamond)
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.1 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.2 range and gallery tests passed")
