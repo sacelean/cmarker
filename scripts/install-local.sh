@@ -2,7 +2,10 @@
 # Instalador local de CharPosition. Compatible con Bash 3.2 de macOS.
 set -euo pipefail
 
-fail() { printf 'Error: %s\n' "$*" >&2; exit 1; }
+unset CDPATH
+root=$(cd -P -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+source "$root/scripts/package.sh"
+
 usage() {
     printf '%s\n' "Uso: $0 [install|symlink|copy|location|uninstall|help]" \
         "Sin argumentos abre el menú. install permite elegir entre enlace y copia." \
@@ -29,11 +32,6 @@ case "$action" in
     install|symlink|copy|location|uninstall) ;;
     *) usage >&2; exit 1 ;;
 esac
-
-unset CDPATH
-root=$(cd -P -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
-src="$root/source"
-toc="$src/Cmarker.toc"
 
 find_addons() {
     local base path
@@ -62,31 +60,15 @@ find_addons() {
         */AddOns|*/Addons) ;;
         *) fail "Se esperaba una carpeta AddOns, se recibió $addons" ;;
     esac
-    target="$addons/Cmarker"
-}
-
-validate_source() {
-    [[ -d $src && ! -L $src && -f $toc && ! -L $toc ]] || fail "Revisa el origen: $src"
-    version=$(awk '/^## Version:/ {sub(/\r$/, "", $3); print $3; exit}' "$toc")
-    [[ $version =~ ^[0-9][a-zA-Z0-9.-]*$ ]] || fail 'Versión incorrecta en Cmarker.toc'
-    local file
-    files=(Cmarker.toc)
-    while IFS= read -r file || [[ -n $file ]]; do
-        file=${file%$'\r'}
-        [[ $file =~ ^[[:space:]]*($|#) ]] && continue
-        [[ $file =~ ^[a-zA-Z0-9_-]+[.](lua|xml)$ && -f $src/$file && ! -L $src/$file ]] ||
-            fail "Archivo no válido o ausente en Cmarker.toc: $file"
-        files+=("$file")
-    done < "$toc"
-    (( ${#files[@]} > 1 )) || fail 'Cmarker.toc no contiene archivos.'
+    target="$addons/$ADDON_NAME"
 }
 
 check_target() {
     # Un enlace se sustituye o se retira sin entrar en su destino.
     if [[ -L $target || ! -e $target ]]; then return 0; fi
-    [[ -d $target && -f $target/Cmarker.toc && ! -L $target/Cmarker.toc ]] ||
+    [[ -d $target && -f $target/$ADDON_NAME.toc && ! -L $target/$ADDON_NAME.toc ]] ||
         fail "La carpeta existente no parece una instalación de Cmarker: $target"
-    [[ ! $target -ef $src && ! -e $target/.git && $root != "$target" && $root != "$target/"* ]] ||
+    [[ ! $target -ef $SOURCE_DIR && ! -e $target/.git && $root != "$target" && $root != "$target/"* ]] ||
         fail 'La ruta de instalación contiene el código fuente.'
 }
 
@@ -103,7 +85,7 @@ if [[ $action == uninstall ]]; then
     exit 0
 fi
 
-validate_source
+load_package
 if [[ $action == install ]]; then
     read -r -p '¿Usar un enlace de desarrollo (s) o copiar los archivos (n)? ' reply || exit 1
     case "$reply" in
@@ -128,14 +110,13 @@ cleanup() {
 trap cleanup EXIT
 trap 'exit 1' HUP INT TERM
 if [[ $action == symlink ]]; then
-    ln -s "$src" "$stage/new"
+    ln -s "$SOURCE_DIR" "$stage/new"
 else
-    mkdir "$stage/new"
-    for file in "${files[@]}"; do cp "$src/$file" "$stage/new/"; done
+    copy_package "$stage/new"
 fi
 check_target
 if [[ -e $target || -L $target ]]; then mv "$target" "$stage/old"; fi
 mv "$stage/new" "$target"
 done_installing=yes
-printf 'Cmarker %s instalado en %s (%s).\n' "$version" "$target" "$action"
+printf 'Cmarker %s instalado en %s (%s).\n' "$VERSION" "$target" "$action"
 echo 'Usa /reload en WoW.'

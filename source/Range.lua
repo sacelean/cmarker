@@ -1,8 +1,7 @@
 -- Only subscribe to range changes while the marker is visible and range alerts are enabled.
 local _, ns = ...
 local caster = ns.caster
-local melee = {}
-ns.melee = melee
+local range = ns.range
 
 -- Prefer short-range attacks or interrupts. Auto Attack is not a range probe.
 local abilities = {
@@ -26,111 +25,26 @@ local probes = {
     [0]=MELEE_ITEM, [5]=8149, [8]=33278, [10]=17626, [15]=30651, [20]=17757,
     [25]=13289, [30]=17202, [40]=33581,
 }
-melee.distances = {0, 5, 8, 10, 15, 20, 25, 30, 40}
-melee.units = {"target", "focus", "bosses"}
+range.distances = {0, 5, 8, 10, 15, 20, 25, 30, 40}
+range.units = {"target", "focus", "bosses"}
 local bosses = {}
 for i=1, (MAX_BOSS_FRAMES or 5) do
     bosses[i] = "boss"..i
-    table.insert(melee.units, bosses[i])
-end
-
-local function RGB(c, r, g, b)
-    if type(c) == "table" and type(c.r)=="number" and type(c.g)=="number" and type(c.b)=="number" then
-        r, g, b = c.r, c.g, c.b
-    end
-    return {r=r, g=g, b=b}
-end
-
-local function NewProfile(old)
-    old = old or {}
-    return {
-        enabled = old.enabled == true, preset = "melee",
-        unit = "target", yards = 0, border = old.enabled == nil, width = 3,
-        inRange = RGB(old.inRange, .15, 1, .25),
-        outOfRange = RGB(old.outOfRange, 1, .15, .15),
-        baseIn = false, baseOut = false,
-    }
-end
-
-function melee.Initialize()
-    if type(CMarkerMeleeDB) ~= "table" then CMarkerMeleeDB = {} end
-    local db = CMarkerMeleeDB
-    if type(db.specs) ~= "table" then db.specs = {} end
-    local index = C_SpecializationInfo.GetSpecialization()
-    local id, name
-    if index and index > 0 then id, name = C_SpecializationInfo.GetSpecializationInfo(index) end
-    if melee.specID ~= (id or 0) then caster.Invalidate() end
-    melee.specID, melee.specName = id or 0, name
-    -- Keep 1.7 values untouched as the seed for every previously unseen spec.
-    local profile = db.specs[melee.specID]
-    if not profile then
-        profile = NewProfile(db)
-        db.specs[melee.specID] = profile
-    end
-    -- Older profiles only recorded caster mode and the range threshold.
-    -- Infer the label once without applying a preset over customized settings.
-    if not profile.preset then
-        profile.preset = profile.caster and "caster" or ((profile.yards or 0)>0 and "proximity" or "melee")
-    end
-    melee.profile = profile
-end
-
-function melee.Reset()
-    melee.profile = NewProfile()
-    CMarkerMeleeDB.specs[melee.specID] = melee.profile
-end
-
-function melee.Preset(preset)
-    local p = melee.profile
-    local ranged = preset ~= "melee"
-    if p.preset == preset then return end
-    p.palettes = p.palettes or {}
-    p.palettes[p.preset] = {inRange=p.inRange, outOfRange=p.outOfRange,
-        baseIn=p.baseIn, baseOut=p.baseOut}
-    p.preset = preset
-    p.caster = preset == "caster"
-    p.enabled, p.yards, p.border = true, ranged and 8 or 0, ranged
-    local saved = p.palettes[preset]
-    if saved then
-        p.inRange, p.outOfRange = saved.inRange, saved.outOfRange
-        p.baseIn, p.baseOut = saved.baseIn, saved.baseOut
-        p.palettes[preset] = nil
-        return
-    end
-    p.baseIn, p.baseOut = false, false
-    local red, green = RGB(nil,1,.15,.15), RGB(nil,.15,1,.25)
-    p.inRange, p.outOfRange = ranged and red or green, ranged and green or red
-    if p.caster then
-        p.inRange, p.outOfRange = RGB(nil,1,.46,.04), red
-    end
-end
-
-function melee.Swap()
-    local p = melee.profile
-    p.inRange, p.outOfRange = p.outOfRange, p.inRange
-    p.baseIn, p.baseOut = p.baseOut, p.baseIn
-end
-
-local gold = { r=1, g=.8, b=0 }
-function melee.Tint(state)
-    local p = melee.profile
-    if state == "noReference" and p.border then return gold end
-    if state == "near" and not p.baseIn then return p.inRange end
-    if state == "far" and not p.baseOut then return p.outOfRange end
+    table.insert(range.units, bosses[i])
 end
 
 local frame = CreateFrame("Frame")
 local active, watched, timer, spell, item
 local candidates = {}
 local requested = {}
-melee.state = "off"
+range.state = "off"
 
 local function Publish(state)
     -- Only the sampler needs to distinguish an empty unit from a failed check.
     -- Keep retrying unavailable checks, but present a single neutral state.
     if state=="none" or state=="unknown" then state="noReference" end
-    if melee.state == state then return end
-    melee.state = state
+    if range.state == state then return end
+    range.state = state
     ns.Redraw()
     if ns.UpdateStatus then ns.UpdateStatus() end
 end
@@ -157,10 +71,10 @@ local function RequestItem(id)
 end
 
 local function SelectProbe()
-    local yards = melee.profile.yards
+    local yards = range.profile.yards
     spell, item = nil, nil
     wipe(candidates)
-    if melee.profile.caster then
+    if range.profile.preset=="caster" then
         yards = caster.Limit(caster.Get("damage"))
     end
     if yards == 0 then
@@ -182,14 +96,14 @@ local function SelectProbe()
         RequestItem(item)
         if item==MELEE_ITEM then RequestItem(SECOND_MELEE_ITEM) end
     end
-    melee.spell, melee.item = spell, item
+    range.spell, range.item = spell, item
 end
 
 -- Hostile safety distance is independent of the spell's actual cast range.
 -- Allies only use the friendly spell, so standing near the healer is safe.
 local function CheckCaster(unit,enemy)
     local entry = caster.Get(enemy and "damage" or "healing")
-    if melee.profile.unit~="bosses" then melee.reference=entry end
+    if range.profile.unit~="bosses" then range.reference=entry end
     if not enemy then
         if Read(UnitCanAssist("player",unit))~=true then return "invalid" end
         if not entry then return "unknown" end
@@ -220,7 +134,7 @@ local function Check(unit, unavailable)
     local enemy, dead = Read(UnitCanAttack("player",unit)), Read(UnitIsDeadOrGhost(unit))
     if enemy == nil or dead == nil then return "unknown" end
     if dead then return "invalid" end
-    if melee.profile.caster then return CheckCaster(unit,enemy) end
+    if range.profile.preset=="caster" then return CheckCaster(unit,enemy) end
     if not enemy then return "invalid" end
     local value, missing
     if spell then
@@ -230,7 +144,7 @@ local function Check(unit, unavailable)
                 value, missing = Probe(C_Spell.IsSpellInRange, id, unit)
                 if not missing then
                     if value == nil then return "unknown" end
-                    if melee.profile.unit ~= "bosses" then spell, melee.spell = id, id end
+                    if range.profile.unit ~= "bosses" then spell, range.spell = id, id end
                     break
                 end
             end
@@ -250,8 +164,8 @@ end
 -- A nearer result wins. A failed check rules out claiming every boss is far.
 local priority = {none=0,invalid=1,far=2,unknown=3,inRangeOnly=4,safe=5,near=6}
 local function Sample(unavailable)
-    local unit = melee.profile.unit
-    melee.reference = melee.profile.caster and caster.Get("damage") or nil
+    local unit = range.profile.unit
+    range.reference = range.profile.preset=="caster" and caster.Get("damage") or nil
     if unit ~= "bosses" then return Check(unit, unavailable) end
     -- If any boss is near, the nearest is near. Never claim all are far
     -- while a live boss has an unavailable range check.
@@ -273,10 +187,10 @@ local function Watch(id)
 end
 
 local function Refresh(unavailable)
-    local lastSpell, lastRef = melee.spell, melee.reference
+    local lastSpell, lastRef = range.spell, range.reference
     local result = active and Sample(unavailable) or "off"
     local valid = result ~= "off" and result ~= "none" and result ~= "invalid"
-    local eventDriven = valid and spell and melee.profile.unit == "target" and C_Spell.EnableSpellRangeCheck
+    local eventDriven = valid and spell and range.profile.unit == "target" and C_Spell.EnableSpellRangeCheck
     Watch(eventDriven and spell or nil)
     -- Only current-target spells emit native range events.
     if valid and not eventDriven then
@@ -285,9 +199,9 @@ local function Refresh(unavailable)
         timer:Cancel()
         timer = nil
     end
-    local oldState = melee.state
+    local oldState = range.state
     Publish(result)
-    if oldState==melee.state and (lastSpell~=melee.spell or lastRef~=melee.reference) then
+    if oldState==range.state and (lastSpell~=range.spell or lastRef~=range.reference) then
         ns.UpdateStatus()
     end
 end
@@ -318,23 +232,23 @@ bookEvents:RegisterEvent("SPELLS_CHANGED")
 bookEvents:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
 bookEvents:SetScript("OnEvent", function()
     caster.Invalidate()
-    if not melee.profile then return end
-    if active and (melee.profile.caster or melee.profile.yards==0) then
+    if not range.profile then return end
+    if active and (range.profile.preset=="caster" or range.profile.yards==0) then
         SelectProbe()
         Refresh()
     end
-    if melee.profile.caster then ns.SyncOptions()
+    if range.profile.preset=="caster" then ns.SyncOptions()
     elseif active and ns.UpdateStatus then ns.UpdateStatus() end
 end)
 
-function melee.Sync()
-    local p = melee.profile
+function range.Sync()
+    local p = range.profile
     if not p then return end
     -- Marker visibility already accounts for the general combat-only option.
     local enabled = p.enabled and CharacterMarkerFrame and CharacterMarkerFrame:IsShown()
-    if active ~= enabled or melee.unit ~= p.unit then
+    if active ~= enabled or range.unit ~= p.unit then
         frame:UnregisterAllEvents()
-        active, melee.unit = enabled, p.unit
+        active, range.unit = enabled, p.unit
         if active then
             if p.unit == "target" then frame:RegisterEvent("SPELL_RANGE_CHECK_UPDATE") end
             if p.unit == "target" or p.unit == "focus" then

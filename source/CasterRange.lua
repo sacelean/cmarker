@@ -78,18 +78,18 @@ function caster.Auto(kind) EnsureBook(); return auto[kind] end
 function caster.List(kind) EnsureBook(); return lists[kind] end
 function caster.Get(kind)
     EnsureBook()
-    local id = ns.melee.profile[kind]
+    local id = ns.range.profile[kind]
     if id then return indexed[kind][id] end
     return auto[kind]
 end
 
 function caster.Limit(entry)
-    local yards=ns.melee.profile.yards
+    local yards=ns.range.profile.yards
     local warning = yards==0 and 5 or yards
     if entry then
         -- Keep a comfortable zone and round a true spell minimum up to a usable probe.
         if warning>=entry.max then warning=5 end
-        for _,value in ipairs(ns.melee.distances) do
+        for _,value in ipairs(ns.range.distances) do
             if value>=warning and value>=entry.min and value<entry.max then return value end
         end
     end

@@ -1,5 +1,5 @@
 local addon, ns = ...
-local range, caster = ns.melee, ns.caster
+local range, caster = ns.range, ns.caster
 local spanish = GetLocale() == "esES" or GetLocale() == "esMX"
 local function L(es, en) return spanish and es or en end
 
@@ -67,7 +67,7 @@ function ns.UpdateStatus()
     if not status or not panel:IsVisible() then return end
     local p, state = range.profile, range.state
     local method = Distance(p.yards)
-    if p.caster then
+    if p.preset=="caster" then
         local ref=range.reference
         if state=="off" then ref=caster.Get("damage") end
         method=SpellLabel(ref)
@@ -76,7 +76,7 @@ function ns.UpdateStatus()
         elseif range.item and p.yards == 0 then method = L("Melee estimado","Estimated melee") end
     end
     local description = states[state]
-    if p.caster and state=="near" then description=L("Demasiado cerca","Too close") end
+    if p.preset=="caster" and state=="near" then description=L("Demasiado cerca","Too close") end
     if state == "off" and p.enabled and CharacterMarkerDB.enabled
         and CharacterMarkerDB.onlyCombat and not InCombatLockdown() then
         description = L("Marcador oculto fuera de combate","Marker hidden outside combat")
@@ -109,7 +109,7 @@ local function Build()
         local lastValue,lastMode,lastRevision
         Bind(function()
             local p=range.profile
-            if spell and not p.caster then return end
+            if spell and p.preset~="caster" then return end
             local revision = spell and caster.revision or 0
             if lastMode~=p.preset or lastValue~=p[key] or lastRevision~=revision then
                 menu:GenerateMenu()
@@ -162,7 +162,7 @@ local function Build()
         local function syncSlider()
             local v = get()
             local on = not allowed or allowed()
-            slider:SetValue(v)
+            if slider:GetValue() ~= v then slider:SetValue(v) end
             slider:SetEnabled(on)
             label:SetText(title.."   |cffffd100"..v.."|r")
             label:SetAlpha(on and 1 or .4)
@@ -171,13 +171,25 @@ local function Build()
         return syncSlider
     end
 
+    local drawSimulation
     local function Value(parent, x, y, width, key, title, low, high, allowed)
-        Slider(parent,x,y,width,title,low,high,function() return DB(parent)[key] end,
-            function(v) DB(parent)[key] = v; ns.Apply(changes[key] or "appearance") end,allowed)
+        local syncValue
+        syncValue = Slider(parent,x,y,width,title,low,high,function() return DB(parent)[key] end,
+            function(v)
+                DB(parent)[key] = v
+                syncValue()
+                if changes[key]=="position" then
+                    ns.SyncPosition()
+                else
+                    ns.Redraw()
+                    drawSimulation()
+                end
+            end,allowed)
     end
 
     local function Swatch(parent,x,y,key,enableKey,allowed)
         local b = Button(parent,x,y,45,"",function() Picker(DB(parent),key,enableKey) end)
+        b.settingKey=key
         local chip = b:CreateTexture(nil,"OVERLAY")
         chip:SetPoint("CENTER")
         chip:SetSize(29,12)
@@ -193,7 +205,7 @@ local function Build()
     local function Menu(y, title, key, values, format)
         local titleLabel=Label(alerts,16,y+7,title)
         if key=="yards" then Bind(function()
-            titleLabel:SetText(range.profile.caster and L("Cerca","Close") or title)
+            titleLabel:SetText(range.profile.preset=="caster" and L("Cerca","Close") or title)
         end) end
         local menu = CreateFrame("DropdownButton",nil,alerts,"WowStyle1DropdownTemplate")
         menu:SetPoint("TOPLEFT",111,-y)
@@ -207,7 +219,7 @@ local function Build()
             end
             for _,value in ipairs(values) do
                 local label=format(value)
-                if key=="yards" and range.profile.caster and value==0 then
+                if key=="yards" and range.profile.preset=="caster" and value==0 then
                     label=L("Auto · ~5 yd","Auto · ~5 yd")
                 end
                 rootMenu:CreateRadio(label,Selected,Select,value)
@@ -281,7 +293,7 @@ local function Build()
     local function ColorRow(y, title, key, base)
         local text=Label(alerts,16,y+6,title)
         if key=="inRange" then Bind(function()
-            text:SetText(range.profile.caster and L("Cerca","Close") or title)
+            text:SetText(range.profile.preset=="caster" and L("Cerca","Close") or title)
         end) end
         Swatch(alerts,105,y,key,nil,function() return not range.profile[base] end)
         Check(alerts,155,y,base,L("Habitual","Normal"))
@@ -291,7 +303,7 @@ local function Build()
     Button(alerts,15,392,272,L("Intercambiar colores","Swap colors"),Action(range.Swap))
     local hint=Label(alerts,16,424,"","GameFontHighlightSmall",270)
     Bind(function()
-        if range.profile.caster then
+        if range.profile.preset=="caster" then
             local limit=caster.Limit(caster.Get("damage"))
             hint:SetText(L("Enemigos cerca · ~","Enemies close · ~")..limit..
                 L(" yd. Color habitual a buena distancia. Aliados solo avisan fuera de alcance.",
@@ -339,12 +351,12 @@ local function Build()
     controls:SetAllPoints(root)
     local caption = Label(controls,311,237,"","GameFontNormal",239)
     local sim, distance = "noReference", 4
-    local drawSimulation, syncDistance
+    local syncDistance
     local function Limits()
         local p=range.profile
-        local entry=p.caster and caster.Get("damage")
+        local entry=p.preset=="caster" and caster.Get("damage")
         local close=p.yards==0 and 5 or p.yards
-        if p.caster then close=caster.Limit(entry) end
+        if p.preset=="caster" then close=caster.Limit(entry) end
         return close,entry and entry.max or close
     end
     local function Test(state)
@@ -394,7 +406,7 @@ local function Build()
     SpellMenu("damage",L("Enemigo","Enemy"),363)
     SpellMenu("healing",L("Aliado","Ally"),393)
     Bind(function()
-        local enabled=range.profile.caster==true
+        local enabled=range.profile.preset=="caster"
         help:SetShown(not enabled)
         live:SetShown(not enabled)
         near:SetText(enabled and L("Cerca","Close") or L("Dentro","In range"))
@@ -408,14 +420,14 @@ local function Build()
         if sim == "distance" then
             local close,maximum=Limits()
             if distance<=close then state="near"
-            elseif p.caster and not caster.Get("damage") then state="noReference"
+            elseif p.preset=="caster" and not caster.Get("damage") then state="noReference"
             elseif distance<=maximum then state="safe"
             else state="far" end
-        elseif state=="safe" and not p.caster then state="near" end
+        elseif state=="safe" and p.preset~="caster" then state="near" end
         if not p.enabled and not rangeTab then state = "off" end
         local scale = ns.DrawPreview(preview,state,ns.icons.Style(),nil,CharacterMarkerDB.doubleArrow)
         local example = not p.enabled and rangeTab and L(" (prueba)"," (test)") or ""
-        local label=p.caster and state=="near" and L("Demasiado cerca","Too close") or states[state]
+        local label=p.preset=="caster" and state=="near" and L("Demasiado cerca","Too close") or states[state]
         caption:SetText(label..example..(scale<1 and "  ·  "..math.floor(scale*100).."%" or ""))
     end
 
@@ -425,7 +437,7 @@ local function Build()
         local p = range.profile
         general:SetShown(not rangeTab and not iconTab)
         controls:SetShown(not iconTab)
-        selectors:SetShown(not iconTab and p.caster==true)
+        selectors:SetShown(not iconTab and p.preset=="caster")
         if gallery then gallery.frame:SetShown(iconTab) end
         alerts:SetShown(rangeTab)
         tab1:SetEnabled(rangeTab or iconTab)

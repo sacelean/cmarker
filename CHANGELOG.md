@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.15 · Refactored marker and range modules
+
+- Separate profile migration, range sampling, drawing and positioning. Keep the existing settings, gallery, favorites and per-icon offsets.
+- Load older caster profiles using one preset field. Preserve the active colors on upgrade.
+- Validate the same file list for local installation and ZIP packaging. Add independent Lua regression and performance suites.
+
 ### 1.9.0-beta.14 · Range sampling and spellbook cache
 
 - Reuse the spellbook across tab and reference changes. Refresh on spell, form and specialization changes, deferring reads while unused.

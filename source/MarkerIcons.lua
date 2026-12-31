@@ -106,10 +106,7 @@ function icons.Paint(parent, tex, icon, rotation, size, rim, width, r, g, b)
 end
 
 -- Preview options are transient and never modify range profiles or base colors.
-local colors = {
-    gold = {r=1,g=.8,b=0}, green = {r=.15,g=1,b=.25}, red = {r=1,g=.15,b=.15},
-}
-function icons.Border(mode) return colors[mode] end
+function icons.Border(mode) return ns.colors[mode] end
 
 -- All markers share the same origin below the boots. Fit their artwork
 -- to the remaining space without moving the origin or changing saved offsets.
@@ -128,7 +125,7 @@ function ns.DrawPreview(preview,state,style,mode,double)
         else
             top,bottom,halfWidth=ns.IconPreviewBounds(icon,size,style.rotation,double)
             local _,height=preview.sample:GetSize()
-            local border=ns.melee.profile.width
+            local border=ns.range.profile.width
             limit=height*.5-1-border*(icon.strokes and math.sqrt(2) or 1)
         end
     end
