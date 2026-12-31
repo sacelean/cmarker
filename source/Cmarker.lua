@@ -15,6 +15,26 @@ local function GetSecondArrowYOffset(size)
     return math.floor((s * SECOND_ARROW_OVERLAP_FACTOR) + 0.5)
 end
 
+-- Fit the preview to the rotated arrow, including the offset of its second copy.
+-- Both textures share the same angle. Rotation 0 in the gallery already includes
+-- the original atlas's quarter turn, so the narrow side is vertical.
+function ns.ArrowPreviewBounds(size,rotation,double)
+    local angle=icons.byID.original.angle+math.rad(rotation)
+    local c,s=math.abs(math.cos(angle)),math.abs(math.sin(angle))
+    local top=size*(.5*c+.25*s)
+    local bottom=top
+    local halfWidth=size*(.25*c+.5*s)
+    if double then
+        local w,h=size*SECOND_ARROW_WIDTH_FACTOR/2,size*SECOND_ARROW_HEIGHT_FACTOR/2
+        local center=size*(.5-SECOND_ARROW_OVERLAP_FACTOR)+h
+        local halfHeight=h*c+w*s
+        top=math.max(top,halfHeight-center)
+        bottom=math.max(bottom,halfHeight+center)
+        halfWidth=math.max(halfWidth,w*c+h*s)
+    end
+    return top,bottom,halfWidth
+end
+
 -- Zoom offset calibration (hyperbolic curve: a/zoom + b)
 -- Fitted on 4 real in-game data points:
 --   zoom 27.5 -> -85.6  |  zoom 21.5 -> -104.4

@@ -96,25 +96,21 @@ local function Click(name)
     end
     error(name)
 end
--- Inspect the visible highlight, independently of the stored preset field.
+-- A selected preset uses the same native disabled look as the outline selector.
 local function CheckPreset(title)
-    local count=0
+    local count,selected=0,0
     for _,button in ipairs(widgets) do
         if button.kind=="Button" and button.y==155 and
             (button.title=="Caster / Healer" or button.title=="Proximidad" or button.title=="Melee") then
-            local tick,edges=0,0
+            assert(button.enabled==(button.title~=title))
+            if not button.enabled then selected=selected+1 end
             for _,f in ipairs(frames) do
-                if f.parent==button and f.kind=="Texture" then
-                    assert(f.shown==(button.title==title))
-                    if f.path and f.path:find("UI-CheckBox-Check",1,true) then tick=tick+1 end
-                    if f.solid and f.rgb[1]==1 and f.rgb[2]==.8 and f.rgb[3]==0 then edges=edges+1 end
-                end
+                assert(f.parent~=button or f.kind~="Texture","unexpected custom preset overlay")
             end
-            assert(tick==1 and edges==4)
             count=count+1
         end
     end
-    assert(count==3)
+    assert(count==3 and selected==1)
 end
 local class, spec, combat = "WARRIOR",71,false
 local units={target="enemy"}
@@ -154,7 +150,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.7" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.8" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -398,7 +394,7 @@ for _,w in ipairs(widgets) do
             assert(preview.tex.rim[1]==testRim)
             -- The double arrow is scaled to stay inside the preview after lowering it.
             local scale=preview.h/CharacterMarkerDB.size
-            assert(math.abs(scale-31/(.70*CharacterMarkerDB.size))<.001)
+            assert(math.abs(scale-17/(.375*CharacterMarkerDB.size))<.001)
             assert(math.abs(testRim.x-width*scale/math.sqrt(2)) < .001)
             checkOutline(preview.tex,1,.8,0)
         end
@@ -441,6 +437,9 @@ assert(s.profile.unit=="focus" and s.profile.enabled)
 slash("reset")
 assert(not s.profile.enabled and m.h==47 and not timers[.2])
 Click("Rango")
+CheckPreset("Melee")
+Click("Proximidad")
+CheckPreset("Proximidad")
 Click("Melee")
 CheckPreset("Melee")
 local saved=CMarkerMeleeDB
@@ -609,19 +608,31 @@ local playerModel
 for _,f in ipairs(frames) do if f.kind=="PlayerModel" then playerModel=f end end
 assert(playerModel.shown and playerModel.unit=="player" and playerModel.zoom==0)
 local oldLiveY=-1989.9531/zoom-13.3723
-assert(m.y==oldLiveY and preview.y==-55 and not db.iconOffsets)
+assert(m.y==oldLiveY and preview.y==-69 and not db.iconOffsets)
+-- Keep the default arrow at 100% and leave a gap between the boots and tip.
+assert(preview.h==47 and preview.y+5 < -59)
+local top,bottom,halfWidth=ns.ArrowPreviewBounds(47,0,false)
+assert(math.abs(top-11.75)<.001 and math.abs(bottom-top)<.001 and math.abs(halfWidth-23.5)<.001)
+for _,angle in ipairs({0,45,90,135,180,270,359}) do
+    for _,pair in ipairs({false,true}) do
+        local style={id="original",rotation=angle,percent=150,x=0,y=0}
+        local scale=ns.DrawPreview(preview,"off",style,"gold",pair)
+        local _,extent=ns.ArrowPreviewBounds(47*1.5,angle,pair)
+        assert(preview.y==-69 and preview.y-extent*scale>=-86.001)
+    end
+end
 Click("Solo icono")
 assert(not playerModel.shown and preview.y==0 and m.y==oldLiveY)
 Click("Personaje")
-assert(playerModel.shown and preview.y==-55 and m.y==oldLiveY)
+assert(playerModel.shown and preview.y==-69 and m.y==oldLiveY)
 Click("Rango")
-assert(preview.y==-55 and m.y==oldLiveY)
+assert(preview.y==-69 and m.y==oldLiveY)
 Click("Iconos")
-assert(preview.y==-55 and m.y==oldLiveY)
+assert(preview.y==-69 and m.y==oldLiveY)
 candidates.map:OnClick()
 assert(preview.y==-47 and m.y==oldLiveY)
 Click("Original")
-assert(preview.y==-55 and m.y==oldLiveY and not db.iconOffsets)
+assert(preview.y==-69 and m.y==oldLiveY and not db.iconOffsets)
 local delta={}
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==60 then delta[#delta+1]=w end
@@ -639,7 +650,7 @@ local liveY,previewY = m.y,preview.y
 local initialY=delta[2].value
 assert(initialY==0)
 Click("Probar en personaje · 10 s")
-assert(activeTrial().y==oldLiveY and preview.y==-55)
+assert(activeTrial().y==oldLiveY and preview.y==-69)
 Click("Detener prueba")
 delta[2]:SetValue(initialY+4)
 assert(m.y==liveY and preview.y==previewY+4)
@@ -831,4 +842,4 @@ for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=36
 end
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.7 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.8 range and gallery tests passed")
