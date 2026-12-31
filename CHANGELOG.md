@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.10 · More conservative melee estimates
+
+- Keep using learned melee abilities first. For characters without one, Automatic melee now checks a shorter range than the manual 5-yard option.
+- Try a second short-range item if the first returns no result. Keep a confirmed out-of-range result and show No reference when range cannot be determined.
+- Identify estimated melee in the live status. The 5-yard preview is a simulation. Manual thresholds, caster spell checks and saved colors remain unchanged.
+
 ### 1.9.0-beta.9 · Range alerts before combat
 
 - Enabled range alerts now follow marker visibility, including before a pull. The old per-specialization combat-only alert setting is ignored.

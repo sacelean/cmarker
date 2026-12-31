@@ -150,7 +150,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.9" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.10" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -373,7 +373,7 @@ for _,n in ipairs({5,8,10,15,20,25,30,40}) do
     assert(s.item and s.profile.yards==n)
 end
 menu["Melee automático"]()
-assert(s.item==8149)
+assert(s.item==168948)
 CheckPreset("Proximidad")
 emit("PLAYER_LOGIN")
 CheckPreset("Proximidad")
@@ -847,16 +847,65 @@ assert(not combat and s.profile.combatOnly==nil)
 Click("Proximidad")
 Click("Melee")
 s.profile.combatOnly=true
-items.target=true
+-- At the edge of melee the 5-yard item can still pass. The two shorter
+-- probes have independent results, including missing and restricted checks.
+local previousItemCheck=C_Item.IsItemInRange
+local checks={[8149]=true,[168948]=false,[194718]=true}
+local sampled={}
+function C_Item.IsItemInRange(id,u)
+    assert(u=="target" and units[u]=="enemy")
+    sampled[id]=(sampled[id] or 0)+1
+    if checks[id]=="blocked" then error("restricted") end
+    return checks[id]
+end
 target("enemy")
 emit("PLAYER_LOGIN")
-assert(s.specID==256 and s.item==8149 and m.shown and timers[.2])
-state("near")
-color(.15,1,.25)
-items.target=false
-timers[.2]()
+assert(s.specID==256 and m.shown and timers[.2])
 state("far")
 color(1,.15,.15)
+assert(s.item==168948 and not sampled[8149] and not sampled[194718])
+checks[168948]=true
+timers[.2]()
+state("near")
+color(.15,1,.25)
+checks[168948]=nil
+timers[.2]()
+assert(sampled[194718])
+state("near")
+checks[194718]=false
+timers[.2]()
+state("far")
+checks[194718]=nil
+timers[.2]()
+state("noReference")
+for _,bad in ipairs({"blocked",secret}) do
+    checks[194718]=bad
+    timers[.2]()
+    state("noReference")
+end
+checks[194718]=true
+for _,bad in ipairs({"blocked",secret}) do
+    checks[168948]=bad
+    timers[.2]()
+    state("noReference")
+end
+assert(not sampled[8149])
+checks[168948]=false
+menu["~5 yd"]()
+assert(s.item==8149 and sampled[8149])
+state("near")
+menu["Melee automático"]()
+state("far")
+combat=true
+emit("PLAYER_REGEN_DISABLED")
+state("far")
+checks[168948]=true
+timers[.2]()
+state("near")
+combat=false
+emit("PLAYER_REGEN_ENABLED")
+state("near")
+C_Item.IsItemInRange=previousItemCheck
 Click("Activar aviso de rango")
 state("off")
 assert(m.shown and not timers[.2])
@@ -877,4 +926,4 @@ for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=36
 end
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.9 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.10 range and gallery tests passed")

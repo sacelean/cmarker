@@ -19,8 +19,11 @@ local abilities = {
 
 -- Nominal hostile item ranges (yd, as in LibRangeCheck-3.0). The game
 -- accounts for combat reach. These are thresholds, not center distances.
+-- LibRangeCheck-3.0 groups melee with the nominal 2-yard checks.
+-- Keep it separate from the longer, manually selected 5-yard check.
+local MELEE_ITEM, SECOND_MELEE_ITEM = 168948, 194718
 local probes = {
-    [5]=8149, [8]=33278, [10]=17626, [15]=30651, [20]=17757,
+    [0]=MELEE_ITEM, [5]=8149, [8]=33278, [10]=17626, [15]=30651, [20]=17757,
     [25]=13289, [30]=17202, [40]=33581,
 }
 melee.distances = {0, 5, 8, 10, 15, 20, 25, 30, 40}
@@ -129,6 +132,13 @@ local function Read(value)
     return nil
 end
 
+local function RequestItem(id)
+    if id and C_Item.RequestLoadItemDataByID and not requested[id] then
+        C_Item.RequestLoadItemDataByID(id)
+        requested[id] = true
+    end
+end
+
 local function SelectProbe()
     local yards = melee.profile.yards
     spell, item = nil, nil
@@ -151,11 +161,9 @@ local function SelectProbe()
         end
     end
     if not spell then
-        item = probes[yards == 0 and 5 or yards]
-        if item and C_Item.RequestLoadItemDataByID and not requested[item] then
-            C_Item.RequestLoadItemDataByID(item)
-            requested[item] = true
-        end
+        item = probes[yards]
+        RequestItem(item)
+        if item==MELEE_ITEM then RequestItem(SECOND_MELEE_ITEM) end
     end
     melee.spell, melee.item = spell, item
 end
@@ -209,6 +217,11 @@ local function Check(unit)
         end
     elseif item and C_Item.IsItemInRange then
         ok, value = pcall(C_Item.IsItemInRange, item, unit)
+        -- Try the other melee item only if the first is unavailable.
+        -- Never override a valid out-of-range result or a restricted check.
+        if item==MELEE_ITEM and ok and not (issecretvalue and issecretvalue(value)) and value==nil then
+            ok, value = pcall(C_Item.IsItemInRange, SECOND_MELEE_ITEM, unit)
+        end
     end
     if not ok then return "unknown" end
     value = Read(value)

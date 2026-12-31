@@ -73,7 +73,7 @@ function ns.UpdateStatus()
         method=SpellLabel(ref)
     elseif state ~= "off" then
         if range.spell then method = C_Spell.GetSpellName(range.spell) or method
-        elseif range.item and p.yards == 0 then method = L("~5 yd (estimado)","~5 yd (estimated)") end
+        elseif range.item and p.yards == 0 then method = L("Melee estimado","Estimated melee") end
     end
     local description = states[state]
     if p.caster and state=="near" then description=L("Demasiado cerca","Too close") end
@@ -340,8 +340,8 @@ local function Build()
     Button(controls,311,288,239,states.noReference,Test("noReference"))
     Slider(controls,315,323,231,L("Simular distancia (yd)","Simulate distance (yd)"),0,100,
         function() return distance end,function(v) distance=v; sim="distance"; refresh() end)
-    local help=Label(controls,311,365,L("La prueba de melee usa 5 yd. Los botones Caster y Melee aplican colores y alcance a esta especialización.",
-        "Melee tests use 5 yd. Caster and Melee apply colors and range to this specialization."),"GameFontHighlightSmall",239)
+    local help=Label(controls,311,365,L("La simulación usa 5 yd para melee. En el juego se usa una habilidad cuerpo a cuerpo o, si no la hay, una estimación.",
+        "The preview simulates melee at 5 yd. In game, a melee ability is used when available. Otherwise, range is estimated."),"GameFontHighlightSmall",239)
     local live=Label(controls,311,411,L("Estado en el juego","Live status"),"GameFontNormal")
     local selectors=CreateFrame("Frame",nil,controls)
     selectors:SetAllPoints(controls)
