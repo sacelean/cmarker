@@ -35,6 +35,39 @@ function ns.ArrowPreviewBounds(size,rotation,double)
     return top,bottom,halfWidth
 end
 
+-- Use the same dimensions for layout and for fitting the preview.
+local SECOND_SCALE, OVERLAP = .88, .12
+local function IconSide(size,double)
+    return size*(double and .60 or .82)
+end
+
+function ns.IconPreviewBounds(icon,size,rotation,double)
+    local side=IconSide(size,double)
+    local angle=icon.angle+math.rad(rotation)
+    local c,s=math.cos(angle),math.sin(angle)
+    local radius=side*(math.abs(c)+math.abs(s))*.5
+    local top,bottom,halfWidth=radius,radius,radius
+    if icon.strokes then
+        -- The open shapes can be much shorter than their square frame.
+        top,bottom,halfWidth=0,0,0
+        for _,line in ipairs(icon.strokes) do
+            for i=1,3,2 do
+                local x,y=line[i]*c-line[i+1]*s,line[i]*s+line[i+1]*c
+                top=math.max(top,y)
+                bottom=math.max(bottom,-y)
+                halfWidth=math.max(halfWidth,math.abs(x))
+            end
+        end
+        local cap=math.max(1,side*.08)/math.sqrt(2)
+        top,bottom,halfWidth=top*side+cap,bottom*side+cap,halfWidth*side+cap
+    end
+    if double then
+        local drop=side*(.5-OVERLAP+SECOND_SCALE*.5)
+        bottom=drop+bottom*SECOND_SCALE
+    end
+    return top,bottom,halfWidth
+end
+
 -- Zoom offset calibration (hyperbolic curve: a/zoom + b)
 -- Fitted on 4 real in-game data points:
 --   zoom 27.5 -> -85.6  |  zoom 21.5 -> -104.4
@@ -213,7 +246,7 @@ function ns.Draw(f, state, scale, style, mode, double)
     else f.iconX,f.iconY = icons.Offset(icon.id) end
     if double == nil then double = db.doubleArrow end
     local h = db.size * (scale or 1) * style.percent / 100
-    local side = h * (double and .60 or .82)
+    local side = IconSide(h,double)
     f.tex2:ClearAllPoints()
     if icon.id == "original" then
         -- Preserve the exact 1.8 marker footprint.
@@ -222,8 +255,8 @@ function ns.Draw(f, state, scale, style, mode, double)
         f.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
     else
         f:SetSize(side, side)
-        f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, side*.12)
-        f.tex2:SetSize(side*.88, side*.88)
+        f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, side*OVERLAP)
+        f.tex2:SetSize(side*SECOND_SCALE, side*SECOND_SCALE)
     end
     local tint = melee.Tint(state)
     local rim = p.border and tint
@@ -238,7 +271,7 @@ function ns.Draw(f, state, scale, style, mode, double)
     if double then
         f.tex2:Show()
         local second = db.useSecondCustomColor and db.secondCustomColor or base
-        PaintMarker(f,f.tex2,icon,style.rotation,side*.88,second,rim,width)
+        PaintMarker(f,f.tex2,icon,style.rotation,side*SECOND_SCALE,second,rim,width)
     else
         f.tex2:Hide()
         icons.HideStrokes(f.tex2)

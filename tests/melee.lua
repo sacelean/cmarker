@@ -150,7 +150,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.10" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.11" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -561,7 +561,7 @@ candidates.ring:OnClick()
 Click("Aplicar icono")
 assert(m.tex.atlas=="Artifacts-PerkRing-Final" and m.tex.rim[1].mask.atlas==m.tex.atlas)
 -- Reuse lines and hide stale layers when switching shapes, filtering or reverting.
-local function visibleLines(tex, count, border)
+local function visibleLines(tex, count, border, scale)
     assert(tex.strokes and #tex.strokes>=count)
     for i,line in ipairs(tex.strokes) do
         assert(line.shown==(i<=count))
@@ -571,7 +571,7 @@ local function visibleLines(tex, count, border)
         end
         if border and line.shown then
             assert(line.edge.layer=="BORDER" and line.edge.shown)
-            assert(math.abs(line.edge.thickness-line.thickness-2*s.profile.width)<.00001)
+            assert(math.abs(line.edge.thickness-line.thickness-2*s.profile.width*(scale or 1))<.00001)
         else
             assert(not line.edge or not line.edge.shown)
         end
@@ -583,7 +583,8 @@ for id,count in pairs({openSight=4,pincers=4,corners=8,tip=3,base=4,orbit=16}) d
     assert(tile.icon.strokes and ns.icons.Source(tile.icon):find("CharPosition"))
     visibleLines(tile.image,count,false)
     tile:OnClick()
-    visibleLines(preview.tex,count,true)
+    local scale=preview.h/(db.size*.82*db.iconStyle.percent/100)
+    visibleLines(preview.tex,count,true,scale)
     assert(not preview.tex.rim[1].shown)
 end
 candidates.openSight:OnClick()
@@ -645,8 +646,37 @@ Click("Rango")
 assert(preview.y==-69 and m.y==oldLiveY)
 Click("Iconos")
 assert(preview.y==-69 and m.y==oldLiveY)
-candidates.map:OnClick()
-assert(preview.y==-47 and m.y==oldLiveY)
+-- All gallery choices share the live marker's origin, including the chevron.
+for id,tile in pairs(candidates) do
+    tile:OnClick()
+    assert(preview.x==0 and preview.y==-69 and m.y==oldLiveY,id)
+    if id=="chevron" then assert(math.abs(preview.h-47*.82)<.001) end
+end
+-- Exercise the full catalog, including the atlas omitted by the gallery mock.
+local doubleIcon=ns.icons.byID.double
+doubleIcon.available=true
+assert(#ns.icons.list==18)
+for _,icon in ipairs(ns.icons.list) do
+    for _,pair in ipairs({false,true}) do
+        for _,angle in ipairs({0,45,90,180,270}) do
+            local style={id=icon.id,rotation=angle,percent=150,x=0,y=0}
+            local scale=ns.DrawPreview(preview,"off",style,"gold",pair)
+            assert(preview.y==-69 and preview.x==0 and scale>0 and scale<=1,icon.id)
+            assert(preview.tex.cmIcon==icon and m.y==oldLiveY)
+            if icon.id~="original" then
+                local _,depth=ns.IconPreviewBounds(icon,47*1.5,angle,pair)
+                local margin=s.profile.width*(icon.strokes and math.sqrt(2) or 1)
+                assert(preview.y-depth*scale-margin>=-92.5,icon.id)
+            end
+        end
+    end
+end
+doubleIcon.available=nil
+candidates.chevron:OnClick()
+Click("Solo icono")
+assert(preview.y==0 and m.y==oldLiveY)
+Click("Personaje")
+assert(preview.y==-69 and m.y==oldLiveY)
 Click("Original")
 assert(preview.y==-69 and m.y==oldLiveY and not db.iconOffsets)
 local delta={}
@@ -696,7 +726,7 @@ local mx,my=m.x,m.y
 candidates.pincers:OnClick()
 delta[1]:SetValue(13)
 delta[2]:SetValue(-6)
-assert(m.x==mx and m.y==my and preview.x==13 and preview.y==-53)
+assert(m.x==mx and m.y==my and preview.x==13 and preview.y==-75)
 Click("Probar en personaje · 10 s")
 for _,f in ipairs(frames) do
     if f.tex and f~=preview and f~=m and f.shown then
@@ -926,4 +956,4 @@ for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=36
 end
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.10 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.11 range and gallery tests passed")

@@ -111,22 +111,29 @@ local colors = {
 }
 function icons.Border(mode) return colors[mode] end
 
--- The boots in the supplied 185-unit preview end about 59 units below
--- center. Keep the arrow center another 10 below them, as in the live view.
-local PREVIEW_ARROW_Y = -69
-local PREVIEW_FEET_Y = -47
+-- All markers share the same origin below the boots. Fit their artwork
+-- to the remaining space without moving the origin or changing saved offsets.
+local PREVIEW_FEET_Y = -69
 
 function ns.DrawPreview(preview,state,style,mode,double)
     local size = CharacterMarkerDB.size*style.percent/100
     local anchor = preview.playerVisible and PREVIEW_FEET_Y or 0
     local tall = double and style.id~="original"
     local top,bottom,halfWidth = size*.5,size*(tall and .78 or double and .70 or .5),size*.5
-    if preview.playerVisible and style.id=="original" then
-        anchor=PREVIEW_ARROW_Y
-        top,bottom,halfWidth=ns.ArrowPreviewBounds(size,style.rotation,double)
+    local limit=86
+    if preview.playerVisible then
+        local icon=icons.Get(style.id)
+        if icon.id=="original" then
+            top,bottom,halfWidth=ns.ArrowPreviewBounds(size,style.rotation,double)
+        else
+            top,bottom,halfWidth=ns.IconPreviewBounds(icon,size,style.rotation,double)
+            local _,height=preview.sample:GetSize()
+            local border=ns.melee.profile.width
+            limit=height*.5-1-border*(icon.strokes and math.sqrt(2) or 1)
+        end
     end
-    local scale = math.min(1,(86-anchor)/math.max(1,top+style.y),
-        (86+anchor)/math.max(1,bottom-style.y),112/(halfWidth+math.abs(style.x)))
+    local scale = math.min(1,(limit-anchor)/math.max(1,top+style.y),
+        (limit+anchor)/math.max(1,bottom-style.y),112/(halfWidth+math.abs(style.x)))
     preview:ClearAllPoints()
     preview:SetPoint("CENTER",preview.sample,"CENTER",style.x*scale,anchor+style.y*scale)
     ns.Draw(preview,state,scale,style,mode,double)

@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.11 · Consistent icon placement
+
+- Align every marker with the original arrow in the character preview. The other 17 designs were anchored 22 UI units too high.
+- Fit rotated, oversized and double markers to the available space below the boots. Keep the default 47 px chevron at full scale.
+- Preserve the live marker, character trial, icon-only view and saved X/Y offsets.
+
 ### 1.9.0-beta.10 · More conservative melee estimates
 
 - Keep using learned melee abilities first. For characters without one, Automatic melee now checks a shorter range than the manual 5-yard option.
