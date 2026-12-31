@@ -1,5 +1,20 @@
 # CharPosition changelog
 
+### 1.9.0-beta.7 · Selected range preset
+
+- Mark the selected Caster / Healer, Proximity or Melee button with a gold outline and check mark.
+- Remember the last preset per specialization, including after manual edits and UI reloads. Older profiles use caster mode or the range threshold to infer the initial selection without changing saved settings.
+
+### 1.9.0-beta.6 · One neutral range state
+
+- Use one “No reference” button and live status when the target is missing or its range cannot be determined.
+- Both cases show the WoW gold outline in outline mode and keep the normal marker color in full-marker mode. Saved colors and range profiles stay unchanged.
+
+### 1.9.0-beta.5 · Original arrow preview alignment
+
+- Lower the original arrow by 8 UI units when the character model is visible in the preview.
+- Keep the live position, ten-second trial, saved offsets, other markers and icon-only preview unchanged.
+
 ### 1.9.0-beta.4 · Character preview, icon offsets and caster ranges
 
 - Show your character in the preview or switch to the icon alone. Use the ten-second trial to check placement at your actual camera zoom.

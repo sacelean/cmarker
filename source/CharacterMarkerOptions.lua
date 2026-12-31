@@ -7,7 +7,7 @@ local states = {
     safe=L("Distancia cómoda","Comfortable distance"),
     inRangeOnly=L("En alcance · cercanía desconocida","In range · proximity unknown"),
     near=L("Dentro de rango","In range"), far=L("Fuera de rango","Out of range"),
-    none=L("Sin objetivo","No target"), unknown=L("Sin datos","Unknown range"),
+    noReference=L("Sin referencia","No reference"),
     invalid=L("Objetivo no válido","Invalid target"), off=L("Aviso inactivo","Alert inactive")
 }
 local units = {target=L("Objetivo actual","Current target"), focus=L("Foco","Focus"),
@@ -69,7 +69,7 @@ function ns.UpdateStatus()
     local method = Distance(p.yards)
     if p.caster then
         local ref=range.reference
-        if state=="off" or state=="none" then ref=caster.Get("damage") end
+        if state=="off" then ref=caster.Get("damage") end
         method=SpellLabel(ref)
     elseif state ~= "off" then
         if range.spell then method = C_Spell.GetSpellName(range.spell) or method
@@ -242,9 +242,31 @@ local function Build()
     local spec = Label(alerts,16,79,"","GameFontNormal",270)
     Check(alerts,14,99,"enabled",L("Activar aviso de rango","Enable range alert"))
     Check(alerts,14,125,"combatOnly",L("Avisar solo en combate","Alert only in combat"))
-    Button(alerts,15,155,116,"Caster / Healer",Action(function() range.Preset(true) end))
-    Button(alerts,132,155,83,L("Proximidad","Proximity"),Action(function() range.Preset(true,true) end))
-    Button(alerts,216,155,71,"Melee",Action(function() range.Preset(false) end))
+    local function PresetButton(key,x,width,title)
+        local button=Button(alerts,x,155,width,title,Action(function() range.Preset(key) end))
+        -- Keep the selection visible independently of hover and combat status.
+        local edges={}
+        for _,side in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+            local edge=button:CreateTexture(nil,"OVERLAY")
+            edge:SetColorTexture(1,.8,0,1)
+            edge:SetPoint(side,button,side,0,0)
+            if side=="TOP" or side=="BOTTOM" then edge:SetSize(width,2)
+            else edge:SetSize(2,24) end
+            edges[#edges+1]=edge
+        end
+        local tick=button:CreateTexture(nil,"OVERLAY")
+        tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        tick:SetSize(18,18)
+        tick:SetPoint("TOPRIGHT",button,"TOPRIGHT",1,9)
+        Bind(function()
+            local selected=range.profile.preset==key
+            tick:SetShown(selected)
+            for _,edge in ipairs(edges) do edge:SetShown(selected) end
+        end)
+    end
+    PresetButton("caster",15,116,"Caster / Healer")
+    PresetButton("proximity",132,83,L("Proximidad","Proximity"))
+    PresetButton("melee",216,71,"Melee")
     Menu(188,L("Referencia","Reference"),"unit",range.units,function(v) return units[v] end)
     Menu(219,L("Alcance","Range"),"yards",range.distances,Distance)
     local border = Button(alerts,15,254,134,L("Solo borde","Outline"),Action(function() range.profile.border=true end))
@@ -269,8 +291,8 @@ local function Build()
                 L(" yd. Color habitual a buena distancia. Aliados solo avisan fuera de alcance.",
                   " yd. Normal color between limits. Allies only warn out of range."))
         else
-            hint:SetText(L("Las yardas son aproximadas. Sin objetivo, el borde se muestra en dorado.",
-                "Yards are approximate. With no target the outline turns gold."))
+            hint:SetText(L("Las yardas son aproximadas. Sin referencia, el borde se muestra en dorado.",
+                "Yards are approximate. With no reference the outline turns gold."))
         end
     end)
     Button(alerts,15,464,272,L("Restablecer rango","Reset range"),Action(range.Reset))
@@ -310,7 +332,7 @@ local function Build()
     local controls = CreateFrame("Frame",nil,root)
     controls:SetAllPoints(root)
     local caption = Label(controls,311,237,"","GameFontNormal",239)
-    local sim, distance = "none", 4
+    local sim, distance = "noReference", 4
     local function Limits()
         local p=range.profile
         local entry=p.caster and caster.Get("damage")
@@ -331,8 +353,7 @@ local function Build()
     local near=Button(controls,311,260,77,L("Dentro","In range"),Test("near"))
     local safe=Button(controls,390,260,81,L("Óptima","Good"),Test("safe"))
     Button(controls,473,260,77,L("Fuera","Far"),Test("far"))
-    Button(controls,311,288,116,states.none,Test("none"))
-    Button(controls,431,288,119,states.unknown,Test("unknown"))
+    Button(controls,311,288,239,states.noReference,Test("noReference"))
     Slider(controls,315,323,231,L("Simular distancia (yd)","Simulate distance (yd)"),0,100,
         function() return distance end,function(v) distance=v; sim="distance"; refresh() end)
     local help=Label(controls,311,365,L("La prueba de melee usa 5 yd. Los botones Caster y Melee aplican colores y alcance a esta especialización.",
@@ -399,7 +420,7 @@ local function Build()
         if sim == "distance" then
             local close,maximum=Limits()
             if distance<=close then state="near"
-            elseif p.caster and not caster.Get("damage") then state="unknown"
+            elseif p.caster and not caster.Get("damage") then state="noReference"
             elseif distance<=maximum then state="safe"
             else state="far" end
         elseif state=="safe" and not p.caster then state="near" end
