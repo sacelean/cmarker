@@ -1,5 +1,10 @@
 # CharPosition changelog
 
+### 1.9.0-beta.14 · Range sampling and spellbook cache
+
+- Reuse the spellbook across tab and reference changes. Refresh on spell, form and specialization changes, deferring reads while unused.
+- Share protected range checks for enemies and allies. Keep unknown boss distances ahead of unconfirmed out-of-range alerts.
+
 ### 1.9.0-beta.13 · Lighter marker and settings updates
 
 - Separate appearance and position changes from live range checks. Skip unchanged anchors, marker dimensions and line geometry.

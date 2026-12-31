@@ -25,8 +25,16 @@ local function Add(kind,id,info)
     table.insert(lists[kind],entry)
 end
 
-function caster.Scan()
-    caster.revision = caster.revision + 1
+local dirty = true
+function caster.Invalidate()
+    if not dirty then caster.revision = caster.revision + 1 end
+    dirty = true
+end
+
+-- Consumers share one snapshot until the spellbook, form or specialization changes.
+local function EnsureBook()
+    if not dirty then return end
+    dirty = false
     for key,list in pairs(lists) do wipe(list); wipe(indexed[key]); auto[key]=nil end
     local book = C_SpellBook
     if not book.GetNumSpellBookSkillLines then return end
@@ -66,9 +74,10 @@ function caster.Scan()
     end
 end
 
-function caster.Auto(kind) return auto[kind] end
-function caster.List(kind) return lists[kind] end
+function caster.Auto(kind) EnsureBook(); return auto[kind] end
+function caster.List(kind) EnsureBook(); return lists[kind] end
 function caster.Get(kind)
+    EnsureBook()
     local id = ns.melee.profile[kind]
     if id then return indexed[kind][id] end
     return auto[kind]
@@ -85,12 +94,4 @@ function caster.Limit(entry)
         end
     end
     return warning
-end
-
-function caster.Test(entry,unit)
-    if not entry then return nil end
-    local ok,v=pcall(C_Spell.IsSpellInRange,entry.id,unit)
-    if not ok or (issecretvalue and issecretvalue(v)) then return nil end
-    if v==true or v==1 then return true end
-    if v==false or v==0 then return false end
 end

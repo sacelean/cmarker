@@ -843,6 +843,7 @@ do
     drag(0,100,1)
     Click("Iconos")
     drag(50,150,51)
+    local visualQueries = queries
     assert(queries==0 and menus==0 and positions==0, "visual edits triggered unrelated work")
     local style={id="orbit",percent=100,rotation=35,x=0,y=0}
     ns.DrawPreview(preview,"off",style,"green",true)
@@ -856,7 +857,20 @@ do
     Click("Rango")
     items.target=true
     timers[.2]()
-    print("Stationary reanchors, menu rebuilds, scans:",positions,menus,scans)
+    assert(menus==0 and scans==0, "returning to range rebuilt unchanged menus")
+    menu["Cualquier jefe"]()
+    menu["Objetivo actual"]()
+    assert(scans==0, "reference change scanned the book")
+    print("Stationary reanchors, cosmetic range calls, redundant spellbook scans",positions,visualQueries,scans)
+    emit("UPDATE_SHAPESHIFT_FORM")
+    assert(scans==1)
+    panel:Hide()
+    SlashCmdList.CMARKER("off")
+    emit("SPELLS_CHANGED")
+    assert(scans==1 and not next(timers))
+    SlashCmdList.CMARKER("on")
+    panel:Show()
+    assert(scans==2, "stale or duplicate book scan on reactivation")
     methods.GenerateMenu,methods.SetPoint,methods.SetStartPoint=generate,place,start
     C_Item.IsItemInRange,C_Spell.IsSpellInRange,C_SpellBook.GetNumSpellBookSkillLines=item,spell,book
 end

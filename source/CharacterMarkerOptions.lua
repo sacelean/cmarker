@@ -220,7 +220,6 @@ local function Build()
     local function OpenTab(tab)
         ns.icons.Stop()
         rangeTab,iconTab = tab=="range",tab=="icons"
-        if rangeTab and range.profile.caster then caster.Scan() end
         if iconTab then
             if not gallery then
                 gallery = ns.BuildGallery(root,preview,Label,Button,Slider,L,refresh)

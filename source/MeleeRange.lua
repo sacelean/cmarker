@@ -59,6 +59,7 @@ function melee.Initialize()
     local index = C_SpecializationInfo.GetSpecialization()
     local id, name
     if index and index > 0 then id, name = C_SpecializationInfo.GetSpecializationInfo(index) end
+    if melee.specID ~= (id or 0) then caster.Invalidate() end
     melee.specID, melee.specName = id or 0, name
     -- Keep 1.7 values untouched as the seed for every previously unseen spec.
     local profile = db.specs[melee.specID]
@@ -72,7 +73,6 @@ function melee.Initialize()
         profile.preset = profile.caster and "caster" or ((profile.yards or 0)>0 and "proximity" or "melee")
     end
     melee.profile = profile
-    if profile.caster then caster.Scan() end
 end
 
 function melee.Reset()
@@ -90,7 +90,6 @@ function melee.Preset(preset)
     p.preset = preset
     p.caster = preset == "caster"
     p.enabled, p.yards, p.border = true, ranged and 8 or 0, ranged
-    if p.caster then caster.Scan() end
     local saved = p.palettes[preset]
     if saved then
         p.inRange, p.outOfRange = saved.inRange, saved.outOfRange
@@ -143,6 +142,13 @@ local function Read(value)
     return nil
 end
 
+-- Only an ordinary missing result permits trying a second probe.
+local function Probe(fn,id,unit)
+    local ok,value = pcall(fn,id,unit)
+    if not ok or (issecretvalue and issecretvalue(value)) then return nil,false end
+    return Read(value),value==nil
+end
+
 local function RequestItem(id)
     if id and C_Item.RequestLoadItemDataByID and not requested[id] then
         C_Item.RequestLoadItemDataByID(id)
@@ -190,11 +196,11 @@ local function CheckCaster(unit,enemy)
     end
     local close
     if enemy and item and C_Item.IsItemInRange then
-        local ok,value=pcall(C_Item.IsItemInRange,item,unit)
-        if ok then close=Read(value) end
+        close=Probe(C_Item.IsItemInRange,item,unit)
         if close then return "near" end
     end
-    local inside=caster.Test(entry,unit)
+    if not entry then return "unknown" end
+    local inside=Probe(C_Spell.IsSpellInRange,entry.id,unit)
     if inside==nil then return "unknown" end
     if inside then
         if enemy and close==nil then return "inRangeOnly" end
@@ -216,33 +222,33 @@ local function Check(unit, unavailable)
     if dead then return "invalid" end
     if melee.profile.caster then return CheckCaster(unit,enemy) end
     if not enemy then return "invalid" end
-    local ok, value
+    local value, missing
     if spell then
         -- A learned spell may be unavailable in the current form.
         for _,id in ipairs(candidates) do
             if id ~= unavailable then
-                ok, value = pcall(C_Spell.IsSpellInRange, id, unit)
-                if not ok or (issecretvalue and issecretvalue(value)) then return "unknown" end
-                if Read(value) ~= nil then
+                value, missing = Probe(C_Spell.IsSpellInRange, id, unit)
+                if not missing then
+                    if value == nil then return "unknown" end
                     if melee.profile.unit ~= "bosses" then spell, melee.spell = id, id end
                     break
                 end
             end
         end
     elseif item and C_Item.IsItemInRange then
-        ok, value = pcall(C_Item.IsItemInRange, item, unit)
+        value, missing = Probe(C_Item.IsItemInRange, item, unit)
         -- Try the other melee item only if the first is unavailable.
         -- Never override a valid out-of-range result or a restricted check.
-        if item==MELEE_ITEM and ok and not (issecretvalue and issecretvalue(value)) and value==nil then
-            ok, value = pcall(C_Item.IsItemInRange, SECOND_MELEE_ITEM, unit)
+        if item==MELEE_ITEM and missing then
+            value = Probe(C_Item.IsItemInRange, SECOND_MELEE_ITEM, unit)
         end
     end
-    if not ok then return "unknown" end
-    value = Read(value)
     if value == nil then return "unknown" end
     return value and "near" or "far"
 end
 
+-- A nearer result wins. A failed check rules out claiming every boss is far.
+local priority = {none=0,invalid=1,far=2,unknown=3,inRangeOnly=4,safe=5,near=6}
 local function Sample(unavailable)
     local unit = melee.profile.unit
     melee.reference = melee.profile.caster and caster.Get("damage") or nil
@@ -253,11 +259,7 @@ local function Sample(unavailable)
     for _, token in ipairs(bosses) do
         local result = Check(token)
         if result == "near" then return result end
-        if result=="safe" then state=result end
-        if result=="inRangeOnly" and state~="safe" then state=result end
-        if result=="unknown" and state~="safe" and state~="inRangeOnly" then state=result end
-        if result=="far" and (state=="none" or state=="invalid") then state=result end
-        if result == "invalid" and state == "none" then state = result end
+        if priority[result] > priority[state] then state=result end
     end
     return state
 end
@@ -273,9 +275,7 @@ end
 local function Refresh(unavailable)
     local lastSpell, lastRef = melee.spell, melee.reference
     local result = active and Sample(unavailable) or "off"
-    if (lastSpell~=melee.spell or lastRef~=melee.reference) and ns.UpdateStatus then ns.UpdateStatus() end
-    local valid = result == "near" or result == "far" or result == "unknown"
-    valid = valid or result=="safe" or result=="inRangeOnly"
+    local valid = result ~= "off" and result ~= "none" and result ~= "invalid"
     local eventDriven = valid and spell and melee.profile.unit == "target" and C_Spell.EnableSpellRangeCheck
     Watch(eventDriven and spell or nil)
     -- Only current-target spells emit native range events.
@@ -285,7 +285,11 @@ local function Refresh(unavailable)
         timer:Cancel()
         timer = nil
     end
+    local oldState = melee.state
     Publish(result)
+    if oldState==melee.state and (lastSpell~=melee.spell or lastRef~=melee.reference) then
+        ns.UpdateStatus()
+    end
 end
 
 frame:SetScript("OnEvent", function(_, event, id, result, checked)
@@ -304,12 +308,23 @@ frame:SetScript("OnEvent", function(_, event, id, result, checked)
         end
         return
     end
-    if event == "SPELLS_CHANGED" or event == "UPDATE_SHAPESHIFT_FORM" then
-        if melee.profile.caster then caster.Scan(); ns.SyncOptions() end
-        SelectProbe()
-        if ns.UpdateStatus then ns.UpdateStatus() end
-    end
     Refresh()
+end)
+
+-- Keep the cache valid even if the player changes talents with alerts hidden.
+-- In that case no range API or book scan runs until the data is requested.
+local bookEvents = CreateFrame("Frame")
+bookEvents:RegisterEvent("SPELLS_CHANGED")
+bookEvents:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
+bookEvents:SetScript("OnEvent", function()
+    caster.Invalidate()
+    if not melee.profile then return end
+    if active and (melee.profile.caster or melee.profile.yards==0) then
+        SelectProbe()
+        Refresh()
+    end
+    if melee.profile.caster then ns.SyncOptions()
+    elseif active and ns.UpdateStatus then ns.UpdateStatus() end
 end)
 
 function melee.Sync()
@@ -321,10 +336,7 @@ function melee.Sync()
         frame:UnregisterAllEvents()
         active, melee.unit = enabled, p.unit
         if active then
-            if p.caster then caster.Scan() end
-            frame:RegisterEvent("SPELLS_CHANGED")
-            frame:RegisterEvent("UPDATE_SHAPESHIFT_FORM")
-            frame:RegisterEvent("SPELL_RANGE_CHECK_UPDATE")
+            if p.unit == "target" then frame:RegisterEvent("SPELL_RANGE_CHECK_UPDATE") end
             if p.unit == "target" or p.unit == "focus" then
                 frame:RegisterEvent(p.unit == "target" and "PLAYER_TARGET_CHANGED" or "PLAYER_FOCUS_CHANGED")
                 frame:RegisterUnitEvent("UNIT_FLAGS", p.unit)
