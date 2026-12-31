@@ -130,6 +130,8 @@ function ns.CreateMarker(parent, name)
     return f
 end
 
+-- Use only the icon's alpha for the outline. Tinting the atlas itself
+-- multiplies the desired color by its dark shadow on every shifted copy.
 local function SetOutline(parent, tex, color, width)
     if not color then
         if tex.rim then
@@ -139,15 +141,44 @@ local function SetOutline(parent, tex, color, width)
     end
     if not tex.rim then
         tex.rim = {}
-        for i=1,8 do tex.rim[i] = Arrow(parent, "BORDER") end
+        for i=1,8 do
+            local edge = parent:CreateTexture(nil, "BORDER")
+            local mask = parent:CreateMaskTexture()
+            mask:SetAllPoints(edge)
+            edge:AddMaskTexture(mask)
+            edge.cmMask = mask
+            tex.rim[i] = edge
+        end
     end
+    local atlas = tex:GetAtlas()
+    local file = not atlas and tex:GetTexture()
+    local rotation = tex:GetRotation() or 0
     for i, edge in ipairs(tex.rim) do
-        local angle = i * math.pi / 4
-        edge:ClearAllPoints()
-        local x,y = width * math.cos(angle), width * math.sin(angle)
-        edge:SetPoint("TOPLEFT", tex, "TOPLEFT", x, y)
-        edge:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", x, y)
-        edge:SetVertexColor(color.r, color.g, color.b)
+        local mask = edge.cmMask
+        edge:SetColorTexture(color.r, color.g, color.b, 1)
+        if edge.cmSource ~= (atlas or file) then
+            if atlas then
+                mask:SetAtlas(atlas, false)
+            else
+                mask:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
+                mask:SetTexCoord(0,1,0,1)
+            end
+            edge.cmSource = atlas or file
+            edge.cmAngle = nil
+        end
+        if edge.cmAngle ~= rotation then
+            mask:SetRotation(rotation)
+            edge:SetRotation(rotation)
+            edge.cmAngle = rotation
+        end
+        if edge.cmWidth ~= width then
+            local angle = i * math.pi / 4
+            local x,y = width * math.cos(angle), width * math.sin(angle)
+            edge:ClearAllPoints()
+            edge:SetPoint("TOPLEFT", tex, "TOPLEFT", x, y)
+            edge:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", x, y)
+            edge.cmWidth = width
+        end
         edge:Show()
     end
 end

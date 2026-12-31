@@ -64,7 +64,12 @@ function ns.UpdateStatus()
         if range.spell then method = C_Spell.GetSpellName(range.spell) or method
         elseif range.item and p.yards == 0 then method = L("~5 yd (estimado)","~5 yd (estimated)") end
     end
-    status:SetText(units[p.unit].."  ·  "..method.."\n"..states[state])
+    local description = states[state]
+    if state == "off" and p.enabled and CharacterMarkerDB.enabled
+        and (p.combatOnly or CharacterMarkerDB.onlyCombat) and not InCombatLockdown() then
+        description = L("Aviso en pausa fuera de combate","Paused outside combat")
+    end
+    status:SetText(units[p.unit].."  ·  "..method.."\n"..description)
 end
 
 local function Build()
