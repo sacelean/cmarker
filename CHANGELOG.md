@@ -1,5 +1,10 @@
 # CharPosition changelog
 
+### 1.9.0-beta.7 · Selected range preset
+
+- Mark the selected Caster / Healer, Proximity or Melee button with a gold outline and check mark.
+- Remember the last preset per specialization, including after manual edits and UI reloads. Older profiles use caster mode or the range threshold to infer the initial selection without changing saved settings.
+
 ### 1.9.0-beta.6 · One neutral range state
 
 - Use one “No reference” button and live status when the target is missing or its range cannot be determined.

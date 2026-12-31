@@ -96,6 +96,26 @@ local function Click(name)
     end
     error(name)
 end
+-- Inspect the visible highlight, independently of the stored preset field.
+local function CheckPreset(title)
+    local count=0
+    for _,button in ipairs(widgets) do
+        if button.kind=="Button" and button.y==155 and
+            (button.title=="Caster / Healer" or button.title=="Proximidad" or button.title=="Melee") then
+            local tick,edges=0,0
+            for _,f in ipairs(frames) do
+                if f.parent==button and f.kind=="Texture" then
+                    assert(f.shown==(button.title==title))
+                    if f.path and f.path:find("UI-CheckBox-Check",1,true) then tick=tick+1 end
+                    if f.solid and f.rgb[1]==1 and f.rgb[2]==.8 and f.rgb[3]==0 then edges=edges+1 end
+                end
+            end
+            assert(tick==1 and edges==4)
+            count=count+1
+        end
+    end
+    assert(count==3)
+end
 local class, spec, combat = "WARRIOR",71,false
 local units={target="enemy"}
 local items, watched, known, spells = {},{},{[6552]=0},{[6552]=true}
@@ -134,7 +154,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.6" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.7" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -172,6 +192,7 @@ color(.2,.9,.3)
 assert(m.x==7 and CharacterMarkerDB.mountOffset==15 and m.h==51)
 panel:Show()
 Click("Rango")
+CheckPreset("Melee")
 emit("SPELL_RANGE_CHECK_UPDATE",12,false,true)
 state("near")
 emit("SPELL_RANGE_CHECK_UPDATE",6552,false,true)
@@ -290,6 +311,7 @@ emit("PLAYER_LOGIN")
 state("off")
 assert(s.profile.border and not s.profile.enabled)
 Click("Proximidad")
+CheckPreset("Proximidad")
 state("noReference")
 assert(timers[.2] and s.item==33278)
 items.target=true
@@ -356,6 +378,10 @@ for _,n in ipairs({5,8,10,15,20,25,30,40}) do
 end
 menu["Melee automático"]()
 assert(s.item==8149)
+CheckPreset("Proximidad")
+emit("PLAYER_LOGIN")
+CheckPreset("Proximidad")
+assert(s.profile.yards==0 and s.profile.width==5)
 Click("Avisar solo en combate")
 state("off")
 local paused=false
@@ -416,6 +442,7 @@ slash("reset")
 assert(not s.profile.enabled and m.h==47 and not timers[.2])
 Click("Rango")
 Click("Melee")
+CheckPreset("Melee")
 local saved=CMarkerMeleeDB
 local general=CharacterMarkerDB
 CMarkerMeleeDB=nil
@@ -691,6 +718,7 @@ Click("Rango")
 target("enemy")
 items.target,spells[585],spells[2061]=true,true,false
 Click("Caster / Healer")
+CheckPreset("Caster / Healer")
 assert(s.profile.caster and #ns.caster.List("damage")==3 and s.reference.id==585)
 state("near")
 checkOutline(m.tex,1,.46,.04)
@@ -766,9 +794,30 @@ assert(not timers[.2])
 spec=256
 emit("PLAYER_SPECIALIZATION_CHANGED","player")
 assert(not s.profile.caster)
+CheckPreset("Melee")
 spec=257
 emit("PLAYER_SPECIALIZATION_CHANGED","player")
 assert(s.profile.caster and s.profile.yards==15)
+CheckPreset("Caster / Healer")
+-- Upgrading old profiles must label them without changing distance or colors.
+local profile=s.profile
+local colorBefore=profile.inRange
+profile.preset=nil
+emit("PLAYER_LOGIN")
+CheckPreset("Caster / Healer")
+assert(profile.inRange==colorBefore and profile.yards==15)
+spec=256
+local legacy=CMarkerMeleeDB.specs[spec]
+legacy.preset,legacy.yards=nil,20
+local savedColor=legacy.outOfRange
+emit("PLAYER_SPECIALIZATION_CHANGED","player")
+CheckPreset("Proximidad")
+assert(legacy.outOfRange==savedColor and legacy.yards==20 and not legacy.enabled)
+Click("Restablecer rango")
+CheckPreset("Melee")
+spec=257
+emit("PLAYER_SPECIALIZATION_CHANGED","player")
+CheckPreset("Caster / Healer")
 -- Each class takes its range from the learned spell, including changes after talents.
 for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=361469,
     HUNTER=19434,MAGE=133,MONK=117952,PALADIN=20271,PRIEST=585,ROGUE=185565,
@@ -782,4 +831,4 @@ for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=36
 end
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.6 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.7 range and gallery tests passed")

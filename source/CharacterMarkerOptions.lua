@@ -242,9 +242,31 @@ local function Build()
     local spec = Label(alerts,16,79,"","GameFontNormal",270)
     Check(alerts,14,99,"enabled",L("Activar aviso de rango","Enable range alert"))
     Check(alerts,14,125,"combatOnly",L("Avisar solo en combate","Alert only in combat"))
-    Button(alerts,15,155,116,"Caster / Healer",Action(function() range.Preset(true) end))
-    Button(alerts,132,155,83,L("Proximidad","Proximity"),Action(function() range.Preset(true,true) end))
-    Button(alerts,216,155,71,"Melee",Action(function() range.Preset(false) end))
+    local function PresetButton(key,x,width,title)
+        local button=Button(alerts,x,155,width,title,Action(function() range.Preset(key) end))
+        -- Keep the selection visible independently of hover and combat status.
+        local edges={}
+        for _,side in ipairs({"TOP","BOTTOM","LEFT","RIGHT"}) do
+            local edge=button:CreateTexture(nil,"OVERLAY")
+            edge:SetColorTexture(1,.8,0,1)
+            edge:SetPoint(side,button,side,0,0)
+            if side=="TOP" or side=="BOTTOM" then edge:SetSize(width,2)
+            else edge:SetSize(2,24) end
+            edges[#edges+1]=edge
+        end
+        local tick=button:CreateTexture(nil,"OVERLAY")
+        tick:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
+        tick:SetSize(18,18)
+        tick:SetPoint("TOPRIGHT",button,"TOPRIGHT",1,9)
+        Bind(function()
+            local selected=range.profile.preset==key
+            tick:SetShown(selected)
+            for _,edge in ipairs(edges) do edge:SetShown(selected) end
+        end)
+    end
+    PresetButton("caster",15,116,"Caster / Healer")
+    PresetButton("proximity",132,83,L("Proximidad","Proximity"))
+    PresetButton("melee",216,71,"Melee")
     Menu(188,L("Referencia","Reference"),"unit",range.units,function(v) return units[v] end)
     Menu(219,L("Alcance","Range"),"yards",range.distances,Distance)
     local border = Button(alerts,15,254,134,L("Solo borde","Outline"),Action(function() range.profile.border=true end))

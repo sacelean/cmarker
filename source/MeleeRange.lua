@@ -41,7 +41,7 @@ end
 local function NewProfile(old)
     old = old or {}
     return {
-        enabled = old.enabled == true, combatOnly = false,
+        enabled = old.enabled == true, combatOnly = false, preset = "melee",
         unit = "target", yards = 0, border = old.enabled == nil, width = 3,
         inRange = RGB(old.inRange, .15, 1, .25),
         outOfRange = RGB(old.outOfRange, 1, .15, .15),
@@ -63,6 +63,11 @@ function melee.Initialize()
         profile = NewProfile(db)
         db.specs[melee.specID] = profile
     end
+    -- Older profiles only recorded caster mode and the range threshold.
+    -- Infer the label once without applying a preset over customized settings.
+    if not profile.preset then
+        profile.preset = profile.caster and "caster" or ((profile.yards or 0)>0 and "proximity" or "melee")
+    end
     melee.profile = profile
     if profile.caster then caster.Scan() end
 end
@@ -72,9 +77,11 @@ function melee.Reset()
     CMarkerMeleeDB.specs[melee.specID] = melee.profile
 end
 
-function melee.Preset(ranged, proximityOnly)
+function melee.Preset(preset)
     local p = melee.profile
-    p.caster = ranged and not proximityOnly
+    local ranged = preset ~= "melee"
+    p.preset = preset
+    p.caster = preset == "caster"
     p.enabled, p.yards, p.border = true, ranged and 8 or 0, ranged
     p.baseIn, p.baseOut = false, false
     local red, green = RGB(nil,1,.15,.15), RGB(nil,.15,1,.25)
