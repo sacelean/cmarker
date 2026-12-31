@@ -1,5 +1,10 @@
 # CharPosition changelog
 
+### 1.9.0-beta.5 · Original arrow preview alignment
+
+- Lower the original arrow by 8 UI units when the character model is visible in the preview.
+- Keep the live position, ten-second trial, saved offsets, other markers and icon-only preview unchanged.
+
 ### 1.9.0-beta.4 · Character preview, icon offsets and caster ranges
 
 - Show your character in the preview or switch to the icon alone. Use the ten-second trial to check placement at your actual camera zoom.

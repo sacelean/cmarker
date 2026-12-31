@@ -106,8 +106,9 @@ function UnitExists(u) return units[u]~=nil end
 function UnitCanAttack(_,u) return units[u]~="ally" end
 function UnitCanAssist(_,u) return units[u]=="ally" end
 function UnitIsDeadOrGhost(u) return units[u]=="dead" end
-function IsMounted() return false end
-function GetCameraZoom() return 20 end
+local mounted,zoom = false,20
+function IsMounted() return mounted end
+function GetCameraZoom() return zoom end
 function InCombatLockdown() return combat end
 function GetLocale() return "esES" end
 C_SpecializationInfo = {GetSpecialization=function() return 1 end,
@@ -133,7 +134,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.4" end}
+C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.5" end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -343,7 +344,10 @@ for _,w in ipairs(widgets) do
             w:SetValue(width)
             Click("Sin objetivo")
             assert(preview.tex.rim[1]==testRim)
-            assert(math.abs(testRim.x-width/math.sqrt(2)) < .001)
+            -- The double arrow is scaled to stay inside the preview after lowering it.
+            local scale=preview.h/CharacterMarkerDB.size
+            assert(math.abs(scale-31/(.70*CharacterMarkerDB.size))<.001)
+            assert(math.abs(testRim.x-width*scale/math.sqrt(2)) < .001)
             checkOutline(preview.tex,1,.8,0)
         end
     end
@@ -551,16 +555,63 @@ assert(not db.iconStyle and db.iconFavorites.map)
 local playerModel
 for _,f in ipairs(frames) do if f.kind=="PlayerModel" then playerModel=f end end
 assert(playerModel.shown and playerModel.unit=="player" and playerModel.zoom==0)
+local oldLiveY=-1989.9531/zoom-13.3723
+assert(m.y==oldLiveY and preview.y==-55 and not db.iconOffsets)
 Click("Solo icono")
-assert(not playerModel.shown and preview.y==0)
+assert(not playerModel.shown and preview.y==0 and m.y==oldLiveY)
 Click("Personaje")
-assert(playerModel.shown and preview.y<0)
+assert(playerModel.shown and preview.y==-55 and m.y==oldLiveY)
+Click("Rango")
+assert(preview.y==-55 and m.y==oldLiveY)
 Click("Iconos")
+assert(preview.y==-55 and m.y==oldLiveY)
+candidates.map:OnClick()
+assert(preview.y==-47 and m.y==oldLiveY)
+Click("Original")
+assert(preview.y==-55 and m.y==oldLiveY and not db.iconOffsets)
 local delta={}
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==60 then delta[#delta+1]=w end
 end
 assert(#delta==2)
+-- The temporary marker must land at the same spot as the applied one,
+-- including when zoom or mount status changes during the trial.
+local function activeTrial()
+    for _,f in ipairs(frames) do
+        if f.tex and f~=preview and f~=m and f.shown then return f end
+    end
+    error("no visible trial")
+end
+local liveY,previewY = m.y,preview.y
+local initialY=delta[2].value
+assert(initialY==0)
+Click("Probar en personaje · 10 s")
+assert(activeTrial().y==oldLiveY and preview.y==-55)
+Click("Detener prueba")
+delta[2]:SetValue(initialY+4)
+assert(m.y==liveY and preview.y==previewY+4)
+Click("Probar en personaje · 10 s")
+assert(activeTrial().y==liveY+4)
+db.mountOffset=12
+for _,z in ipairs({6.5,12.5,21.5,27.5}) do
+    zoom=z
+    timers[.5]()
+    assert(math.abs(activeTrial().y-m.y-4)<.00001)
+    local withoutMount=activeTrial().y
+    mounted=true
+    emit("PLAYER_MOUNT_DISPLAY_CHANGED")
+    assert(math.abs(activeTrial().y-withoutMount-12)<.00001)
+    mounted=false
+    emit("PLAYER_MOUNT_DISPLAY_CHANGED")
+end
+zoom,db.mountOffset=20,0
+timers[.5]()
+local testedY=activeTrial().y
+Click("Aplicar icono")
+assert(m.y==testedY and preview.y==previewY+4)
+delta[2]:SetValue(initialY)
+Click("Aplicar icono")
+assert(m.y==liveY and preview.y==previewY)
 local mx,my=m.x,m.y
 candidates.pincers:OnClick()
 delta[1]:SetValue(13)
@@ -704,4 +755,4 @@ for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=36
 end
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.4 range and gallery tests passed")
+print("CharPosition 1.9.0-beta.5 range and gallery tests passed")

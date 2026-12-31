@@ -111,11 +111,20 @@ local colors = {
 }
 function icons.Border(mode) return colors[mode] end
 
+-- Align the original arrow with the boots in the PlayerModel sample only.
+-- Neither correction is part of the live camera position or saved icon offsets.
+local PREVIEW_FEET_Y = -47
+local PREVIEW_ARROW_DROP = 8
+
 -- Keep the same origin when comparing offsets. Fit oversized markers to the sample.
 function ns.DrawPreview(preview,state,style,mode,double)
     local size = CharacterMarkerDB.size*style.percent/100
     local tall = double and style.id~="original"
-    local anchor = preview.playerVisible and -47 or 0
+    local anchor = 0
+    if preview.playerVisible then
+        anchor = PREVIEW_FEET_Y
+        if style.id=="original" then anchor = anchor - PREVIEW_ARROW_DROP end
+    end
     local top = size*.5 + style.y
     local bottom = size*(tall and .78 or double and .70 or .5) - style.y
     local scale = math.min(1,(86-anchor)/math.max(1,top),(86+anchor)/math.max(1,bottom),
