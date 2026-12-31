@@ -25,6 +25,7 @@ local HYPERBOLA_B      = -13.3723
 
 local function InitializeDB()
     if type(CharacterMarkerDB) ~= "table" then CharacterMarkerDB = {} end
+    icons.Migrate(CharacterMarkerDB)
     if CharacterMarkerDB.size == nil then CharacterMarkerDB.size = DEFAULT_SIZE end
     if CharacterMarkerDB.xOffset == nil then CharacterMarkerDB.xOffset = 0 end
     if CharacterMarkerDB.yOffset == nil then CharacterMarkerDB.yOffset = 0 end
@@ -89,7 +90,7 @@ function ns.Position(frame)
         yOffset = (CharacterMarkerDB.yOffset or DEFAULT_YOFFSET) + mountDelta
     end
     frame:ClearAllPoints()
-    frame:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
+    frame:SetPoint("CENTER", UIParent, "CENTER", xOffset+(frame.iconX or 0), yOffset+(frame.iconY or 0))
 end
 
 local function RepositionMarker()
@@ -176,13 +177,23 @@ local function SetOutline(parent, tex, color, width)
     end
 end
 
+local function PaintMarker(f, tex, icon, rotation, size, base, rim, width)
+    local r,g,b
+    if base then r,g,b = base.r,base.g,base.b
+    else r,g,b = GetClassColor() end
+    icons.Paint(f,tex,icon,rotation,size,rim,width,r,g,b)
+    SetOutline(f,tex,not icon.strokes and rim,width)
+end
+
 function ns.Draw(f, state, scale, style, mode, double)
     local db, p = CharacterMarkerDB, melee.profile
     style = style or db.iconStyle or icons.default
     local icon = icons.Get(style.id)
+    if style.x then f.iconX,f.iconY = style.x,style.y
+    else f.iconX,f.iconY = icons.Offset(icon.id) end
     if double == nil then double = db.doubleArrow end
     local h = db.size * (scale or 1) * style.percent / 100
-    icons.Paint(f.tex, icon, style.rotation)
+    local side = h * (double and .60 or .82)
     f.tex2:ClearAllPoints()
     if icon.id == "original" then
         -- Preserve the exact 1.8 marker footprint.
@@ -190,7 +201,6 @@ function ns.Draw(f, state, scale, style, mode, double)
         f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
         f.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
     else
-        local side = h * (double and .60 or .82)
         f:SetSize(side, side)
         f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, side*.12)
         f.tex2:SetSize(side*.88, side*.88)
@@ -204,19 +214,16 @@ function ns.Draw(f, state, scale, style, mode, double)
         rim = icons.Border(mode)
         if mode == "class" then base = nil end
     end
-    if base then f.tex:SetVertexColor(base.r, base.g, base.b)
-    else f.tex:SetVertexColor(GetClassColor()) end
-    SetOutline(f, f.tex, rim, width)
+    PaintMarker(f,f.tex,icon,style.rotation,side,base,rim,width)
     if double then
-        icons.Paint(f.tex2,icon,style.rotation)
         f.tex2:Show()
         local second = db.useSecondCustomColor and db.secondCustomColor or base
-        if second then f.tex2:SetVertexColor(second.r, second.g, second.b)
-        else f.tex2:SetVertexColor(GetClassColor()) end
+        PaintMarker(f,f.tex2,icon,style.rotation,side*.88,second,rim,width)
     else
         f.tex2:Hide()
+        icons.HideStrokes(f.tex2)
+        SetOutline(f,f.tex2,nil,width)
     end
-    SetOutline(f, f.tex2, double and rim, width)
 end
 
 local function ResizeMarker()

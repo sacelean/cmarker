@@ -8,8 +8,17 @@
 - [x] Configurar el rango dentro del panel y trasladar allí el diagnóstico. Revisar cualquier retirada de funciones con Jordi antes de aplicarla.
 - [ ] Validar en WoW Retail el aspecto del borde, la vista previa y el alcance en combate con un muñeco, un jefe y un sacerdote. Comprobar el foco al seleccionar un aliado y el cambio de especialización.
 
-## Galería de iconos · 1.9.0-beta.1
+## Galería de iconos · 1.9.0-beta.3
 
 - [x] Añadir la galería de candidatos nativos, favoritos, vista previa y prueba temporal sobre el personaje.
 - [x] Conservar la flecha original y los perfiles de rango de la 1.8.0.
+- [x] Retirar las ocho marcas de banda y añadir seis diseños propios para señalar los pies.
+- [ ] Comparar los seis diseños en movimiento y sobre áreas de daño con bordes de 1, 3 y 5 px.
 - [ ] Comprobar la disponibilidad de los atlas en Retail y elegir con Jordi los favoritos para la versión final.
+
+## Personaje y alcance de hechizos · 1.9.0-beta.4
+
+- [x] Mostrar el modelo del personaje, ocultarlo a voluntad y guardar un ajuste X/Y por icono.
+- [x] Distinguir cercanía, distancia cómoda y fuera de alcance. Elegir referencias de daño y de ayuda del libro de hechizos por especialización.
+- [ ] Validar en Retail la posición de los pies según la raza, el zoom, la forma y la montura.
+- [ ] Validar en combate los avisos de cercanía y alcance con objetivo, foco, jefe y aliados.

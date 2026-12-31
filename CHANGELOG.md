@@ -1,5 +1,18 @@
 # CharPosition changelog
 
+### 1.9.0-beta.4 · Character preview, icon offsets and caster ranges
+
+- Show your character in the preview or switch to the icon alone. Use the ten-second trial to check placement at your actual camera zoom.
+- Adjust X/Y by up to 60 px per icon. Apply saves the offsets in addition to the general marker position. Center resets just the draft offsets.
+- Select Caster / Healer to warn in orange near enemies (about 8 yd by default), keep normal colors in between and warn in red outside spell range. Choose separate enemy and ally spells per specialization or use automatic selection from your active spellbook. Allies only warn out of range.
+- The safety distance is an estimate. A spell minimum may raise it to the next available threshold. Unavailable checks keep normal colors. Use Proximity for the old short-range preset. Existing profiles are unchanged until a preset is selected.
+
+### 1.9.0-beta.3 · Foot markers
+
+- Try six custom designs in Icons. Open reticle, Side pointers, Four corners and Orbit frame the feet. Downward tip points at the anchor and Footing underlines it.
+- Keep the twelve native candidates, including the default arrow. The eight raid markers have been retired. A small gold tab now indicates favorites.
+- Saved raid markers revert to the original arrow with their scale and rotation intact. Only retired icons are removed from favorites. Range settings are unchanged.
+
 ### 1.9.0-beta.2 · Visible range outlines
 
 - Draw the outline in solid color using the marker silhouette as a mask. The icon's dark shadow no longer tints each outline layer.
