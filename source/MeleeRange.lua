@@ -83,14 +83,25 @@ end
 function melee.Preset(preset)
     local p = melee.profile
     local ranged = preset ~= "melee"
+    if p.preset == preset then return end
+    p.palettes = p.palettes or {}
+    p.palettes[p.preset] = {inRange=p.inRange, outOfRange=p.outOfRange,
+        baseIn=p.baseIn, baseOut=p.baseOut}
     p.preset = preset
     p.caster = preset == "caster"
     p.enabled, p.yards, p.border = true, ranged and 8 or 0, ranged
+    if p.caster then caster.Scan() end
+    local saved = p.palettes[preset]
+    if saved then
+        p.inRange, p.outOfRange = saved.inRange, saved.outOfRange
+        p.baseIn, p.baseOut = saved.baseIn, saved.baseOut
+        p.palettes[preset] = nil
+        return
+    end
     p.baseIn, p.baseOut = false, false
     local red, green = RGB(nil,1,.15,.15), RGB(nil,.15,1,.25)
     p.inRange, p.outOfRange = ranged and red or green, ranged and green or red
     if p.caster then
-        caster.Scan()
         p.inRange, p.outOfRange = RGB(nil,1,.46,.04), red
     end
 end
@@ -196,7 +207,7 @@ local function CheckCaster(unit,enemy)
     return "far"
 end
 
-local function Check(unit)
+local function Check(unit, unavailable)
     local exists = UnitExists(unit)
     if issecretvalue and issecretvalue(exists) then return "unknown" end
     if not exists then return "none" end
@@ -209,10 +220,13 @@ local function Check(unit)
     if spell then
         -- A learned spell may be unavailable in the current form.
         for _,id in ipairs(candidates) do
-            ok, value = pcall(C_Spell.IsSpellInRange, id, unit)
-            if ok and Read(value) ~= nil then
-                if melee.profile.unit ~= "bosses" then spell, melee.spell = id, id end
-                break
+            if id ~= unavailable then
+                ok, value = pcall(C_Spell.IsSpellInRange, id, unit)
+                if not ok or (issecretvalue and issecretvalue(value)) then return "unknown" end
+                if Read(value) ~= nil then
+                    if melee.profile.unit ~= "bosses" then spell, melee.spell = id, id end
+                    break
+                end
             end
         end
     elseif item and C_Item.IsItemInRange then
@@ -229,10 +243,10 @@ local function Check(unit)
     return value and "near" or "far"
 end
 
-local function Sample()
+local function Sample(unavailable)
     local unit = melee.profile.unit
     melee.reference = melee.profile.caster and caster.Get("damage") or nil
-    if unit ~= "bosses" then return Check(unit) end
+    if unit ~= "bosses" then return Check(unit, unavailable) end
     -- If any boss is near, the nearest is near. Never claim all are far
     -- while a live boss has an unavailable range check.
     local state = "none"
@@ -256,9 +270,9 @@ local function Watch(id)
     if id then C_Spell.EnableSpellRangeCheck(id, true) end
 end
 
-local function Refresh()
+local function Refresh(unavailable)
     local lastSpell, lastRef = melee.spell, melee.reference
-    local result = active and Sample() or "off"
+    local result = active and Sample(unavailable) or "off"
     if (lastSpell~=melee.spell or lastRef~=melee.reference) and ns.UpdateStatus then ns.UpdateStatus() end
     local valid = result == "near" or result == "far" or result == "unknown"
     valid = valid or result=="safe" or result=="inRangeOnly"
@@ -266,7 +280,7 @@ local function Refresh()
     Watch(eventDriven and spell or nil)
     -- Only current-target spells emit native range events.
     if valid and not eventDriven then
-        if not timer then timer = C_Timer.NewTicker(.2, Refresh) end
+        if not timer then timer = C_Timer.NewTicker(.2, function() Refresh() end) end
     elseif timer then
         timer:Cancel()
         timer = nil
@@ -277,8 +291,11 @@ end
 frame:SetScript("OnEvent", function(_, event, id, result, checked)
     if event == "SPELL_RANGE_CHECK_UPDATE" then
         if not watched or (issecretvalue and issecretvalue(id)) or id ~= watched then return end
-        if Read(checked) ~= true or Read(result) == nil then
+        if issecretvalue and (issecretvalue(checked) or issecretvalue(result)) then
             Publish("unknown")
+        elseif Read(checked) ~= true or Read(result) == nil then
+            -- Do not immediately reuse the spell the event just invalidated.
+            Refresh(id)
         elseif Read(UnitExists("target")) == true and Read(UnitCanAttack("player","target")) == true
             and Read(UnitIsDeadOrGhost("target")) == false then
             Publish(Read(result) and "near" or "far")

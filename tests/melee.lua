@@ -49,6 +49,7 @@ function methods:GetSize() return self.w or 566,self.h or 506 end
 function methods:SetPoint(point,a,b,x,y)
     if type(a)=="number" then self.x=a; self.y=-b else self.x=x;self.y=y end
 end
+function methods:GetPoint() return "CENTER",UIParent,"CENTER",self.x,self.y end
 function methods:SetVertexColor(r,g,b) self.rgb={r,g,b} end
 function methods:SetEnabled(v) self.enabled=v end
 function methods:SetChecked(v) self.checked=v end
@@ -150,7 +151,9 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.9.0-beta.11" end}
+local version
+for line in io.lines("source/Cmarker.toc") do version=version or line:match("^## Version: (.+)") end
+C_AddOns={GetAddOnMetadata=function() return version end}
 C_Texture={GetAtlasInfo=function(name)
     if name=="CovenantSanctum-Renown-DoubleArrow" then return nil end
     return {width=32,height=32}
@@ -198,8 +201,16 @@ normal()
 emit("SPELL_RANGE_CHECK_UPDATE",6552,secret,true)
 state("noReference")
 normal()
-spells[6552]=nil
+-- An unchecked event must allow a different known attack to answer.
 known[1464],spells[1464]=5,false
+emit("SPELLS_CHANGED")
+emit("SPELL_RANGE_CHECK_UPDATE",6552,secret,true)
+state("noReference")
+assert(watched[6552])
+spells[6552]=nil
+emit("SPELL_RANGE_CHECK_UPDATE",6552,false,false)
+state("far")
+assert(watched[1464] and not watched[6552])
 emit("SPELLS_CHANGED")
 assert(watched[1464] and not watched[6552])
 state("far")
@@ -447,6 +458,11 @@ slash("offset -55")
 assert(CharacterMarkerDB.yOffset==-55)
 slash("auto")
 assert(not timers[.5])
+local output,previousPrint={},print
+print=function(k,v) output[k]=v end
+slash("pos")
+print=previousPrint
+assert(output["|cFF00FFFF[CMarker]|r total offset:"]==m.y and m.y==-55)
 Click("Marcador")
 Click("Restablecer marcador")
 assert(s.profile.unit=="focus" and s.profile.enabled)
@@ -692,6 +708,22 @@ local function activeTrial()
     end
     error("no visible trial")
 end
+-- A preview owns zoom tracking even with a hidden live marker.
+db.onlyCombat=true
+ns.Apply()
+assert(not m.shown and not timers[.5])
+Click("Probar en personaje · 10 s")
+assert(timers[.5] and not timers[.2])
+zoom=6.5
+timers[.5]()
+assert(activeTrial().y==-1989.9531/zoom-13.3723)
+mounted,db.mountOffset=true,10
+emit("PLAYER_MOUNT_DISPLAY_CHANGED")
+assert(activeTrial().y==-1989.9531/zoom-13.3723+10)
+trialTimer()
+assert(not timers[.5])
+zoom,mounted,db.mountOffset,db.onlyCombat=20,false,0,false
+ns.Apply()
 local liveY,previewY = m.y,preview.y
 local initialY=delta[2].value
 assert(initialY==0)
@@ -954,6 +986,17 @@ for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=36
     emit("SPELLS_CHANGED")
     assert(s.reference.max==38)
 end
+-- Per-specialization palettes survive a round trip and a reload.
+s.profile.inRange={r=.13,g=.51,b=.92}
+s.profile.baseOut=true
+Click("Proximidad")
+s.profile.outOfRange={r=.33,g=.44,b=.55}
+Click("Melee")
+emit("PLAYER_LOGIN")
+Click("Caster / Healer")
+assert(s.profile.inRange.r==.13 and s.profile.baseOut)
+Click("Proximidad")
+assert(s.profile.outOfRange.b==.55 and not s.profile.baseOut)
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.9.0-beta.11 range and gallery tests passed")
+print("CharPosition "..version.." range and gallery tests passed")

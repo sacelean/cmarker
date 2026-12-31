@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.12 · Range and marker fixes
+
+- Use another learned melee attack when the watched spell stops giving a result. Restricted values remain neutral.
+- Remember custom colors and normal-color choices independently for each preset and specialization.
+- Track zoom and mounts throughout an icon trial, even with a hidden marker. Report the effective vertical offset in diagnostics.
+
 ### 1.9.0-beta.11 · Consistent icon placement
 
 - Align every marker with the original arrow in the character preview. The other 17 designs were anchored 22 UI units too high.

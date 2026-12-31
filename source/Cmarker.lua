@@ -133,7 +133,7 @@ local function CalcOffsetFromZoom()
     return HYPERBOLA_A / zoom + HYPERBOLA_B
 end
 
-function ns.Position(frame)
+local function Coordinates(frame)
     local xOffset = CharacterMarkerDB.xOffset or 0
     local mountDelta = IsMounted() and (CharacterMarkerDB.mountOffset or 0) or 0
     local yOffset
@@ -142,30 +142,29 @@ function ns.Position(frame)
     else
         yOffset = (CharacterMarkerDB.yOffset or DEFAULT_YOFFSET) + mountDelta
     end
+    return xOffset+(frame.iconX or 0), yOffset+(frame.iconY or 0)
+end
+
+function ns.Position(frame)
+    local x,y = Coordinates(frame)
     frame:ClearAllPoints()
-    frame:SetPoint("CENTER", UIParent, "CENTER", xOffset+(frame.iconX or 0), yOffset+(frame.iconY or 0))
+    frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
 end
 
 local function RepositionMarker()
-    if marker then ns.Position(marker) end
+    if marker and marker:IsShown() then ns.Position(marker) end
     icons.Reposition()
 end
 
-local function StartZoomTicker()
+function ns.SyncPosition()
+    RepositionMarker()
+    if not CharacterMarkerDB.autoOffset or not (icons.Testing() or (marker and marker:IsShown())) then
+        if zoomTicker then zoomTicker:Cancel(); zoomTicker = nil end
+        return
+    end
     if zoomTicker then return end
     -- Update position 2 times per second while the addon is active
-    zoomTicker = C_Timer.NewTicker(0.5, function()
-        if marker and marker:IsShown() and CharacterMarkerDB.autoOffset then
-            RepositionMarker()
-        end
-    end)
-end
-
-local function StopZoomTicker()
-    if zoomTicker then
-        zoomTicker:Cancel()
-        zoomTicker = nil
-    end
+    zoomTicker = C_Timer.NewTicker(0.5, RepositionMarker)
 end
 
 function ns.CreateMarker(parent, name)
@@ -294,14 +293,13 @@ local function Enable()
     marker:Show()
     melee.Sync()
     ResizeMarker()
-    RepositionMarker()
-    if CharacterMarkerDB.autoOffset then StartZoomTicker() else StopZoomTicker() end
+    ns.SyncPosition()
 end
 
 local function Disable()
     if marker then marker:Hide() end
     melee.Sync()
-    StopZoomTicker()
+    ns.SyncPosition()
 end
 
 function ns.Apply()
@@ -326,9 +324,9 @@ for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_D
     "PLAYER_SPECIALIZATION_CHANGED"}) do ev:RegisterEvent(event) end
 
 ev:SetScript("OnEvent", function(_, event, unit)
-    if event == "PLAYER_LOGOUT" then Disable(); return end
+    if event == "PLAYER_LOGOUT" then icons.Stop(); Disable(); return end
     if event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
-        if marker and marker:IsShown() then RepositionMarker() end
+        RepositionMarker()
         return
     end
     if event == "PLAYER_SPECIALIZATION_CHANGED" and unit ~= "player" then return end
@@ -361,12 +359,7 @@ SlashCmdList["CMARKER"] = function(input)
 
     elseif msg == "auto" then
         CharacterMarkerDB.autoOffset = not CharacterMarkerDB.autoOffset
-        if CharacterMarkerDB.autoOffset and marker and marker:IsShown() then
-            StartZoomTicker()
-        else
-            StopZoomTicker()
-        end
-        RepositionMarker()
+        ns.SyncPosition()
         print("|cFF00FFFF[CMarker]|r Auto offset:", CharacterMarkerDB.autoOffset and "ON" or "OFF")
 
     elseif msg:match("^size%s+%d+") then
@@ -399,7 +392,8 @@ SlashCmdList["CMARKER"] = function(input)
             print("|cFF00FFFF[CMarker]|r current zoom:", GetCameraZoom())
             print("|cFF00FFFF[CMarker]|r auto offset:", CalcOffsetFromZoom())
             print("|cFF00FFFF[CMarker]|r manual delta:", CharacterMarkerDB.yOffset or 0)
-            print("|cFF00FFFF[CMarker]|r total offset:", CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0))
+            local _, totalY = Coordinates(marker)
+            print("|cFF00FFFF[CMarker]|r total offset:", totalY)
             print("|cFF00FFFF[CMarker]|r combatOnly:", tostring(CharacterMarkerDB.onlyCombat))
             local point, _, rpoint, x, y = marker:GetPoint(1)
             print("|cFF00FFFF[CMarker]|r GetPoint:", tostring(point), tostring(rpoint), "x="..tostring(x), "y="..tostring(y))

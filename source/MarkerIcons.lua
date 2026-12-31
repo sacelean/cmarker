@@ -150,6 +150,7 @@ function icons.Stop()
     expiry:Cancel()
     expiry = nil
     trial:Hide()
+    ns.SyncPosition()
     if previousAlpha then
         CharacterMarkerFrame:SetAlpha(previousAlpha)
         previousAlpha = nil
@@ -170,7 +171,6 @@ function icons.Try(style,mode,double)
         trial:SetFrameStrata("MEDIUM")
     end
     ns.Draw(trial, "off", 1, style, mode, double)
-    ns.Position(trial)
     if CharacterMarkerFrame then
         previousAlpha = CharacterMarkerFrame:GetAlpha()
         CharacterMarkerFrame:SetAlpha(0)
@@ -180,6 +180,7 @@ function icons.Try(style,mode,double)
         icons.Stop()
         ns.SyncOptions()
     end)
+    ns.SyncPosition()
 end
 
 function icons.Testing() return expiry ~= nil end
