@@ -1,9 +1,10 @@
 ## Interface: 120107
 ## Title: CharPosition
-## Notes: Arrow below your chareacter
+## Notes: Arrow at your feet with optional range alerts and a live preview
 ## Author: sacelean
-## Version: 1.6.5
+## Version: 1.8.0
 ## SavedVariables: CharacterMarkerDB
+## SavedVariablesPerCharacter: CMarkerMeleeDB
 ## IconAtlas: CovenantSanctum-Renown-Arrow-Depressed
 ## Category: Combat
 ## Category-deDE: Kampf
@@ -17,5 +18,6 @@
 ## Category-zhCN: 战斗
 ## Category-zhTW: 戰鬥
 
+MeleeRange.lua
 Cmarker.lua
 CharacterMarkerOptions.lua

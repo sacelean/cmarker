@@ -1,780 +1,298 @@
--- CharPosition Options Panel
--- Uses the modern Blizzard Settings API (WoW 10.0+)
+local addon, ns = ...
+local range = ns.melee
+local spanish = GetLocale() == "esES" or GetLocale() == "esMX"
+local function L(es, en) return spanish and es or en end
 
-local myname, ns = ...
-local myfullname = C_AddOns.GetAddOnMetadata(myname, "Title")
-
--- ============================================================================
--- Defaults
--- ============================================================================
-local DEFAULTS = {
-    enabled        = true,
-    onlyCombat     = false,
-    autoOffset     = true,
-    doubleArrow    = false,
-    useCustomColor = false,
-    useSecondCustomColor = false,
-    size           = 47,
-    xOffset        = 0,
-    yOffset        = 0,
-    mountOffset    = 0,
-    customColor    = { r = 1, g = 1, b = 1 },
-    secondCustomColor = { r = 1, g = 1, b = 1 },
+local states = {
+    near=L("Dentro de rango","In range"), far=L("Fuera de rango","Out of range"),
+    none=L("Sin objetivo","No target"), unknown=L("Sin datos","Unknown range"),
+    invalid=L("Aliado o muerto","Friendly or dead"), off=L("Aviso inactivo","Alert inactive")
 }
-
-local function EnsureDB()
-    CharacterMarkerDB = type(CharacterMarkerDB) == "table" and CharacterMarkerDB or {}
-    for k, v in pairs(DEFAULTS) do
-        if CharacterMarkerDB[k] == nil then
-            if type(v) == "table" then
-                local copy = {}
-                for ck, cv in pairs(v) do
-                    copy[ck] = cv
-                end
-                CharacterMarkerDB[k] = copy
-            else
-                CharacterMarkerDB[k] = v
-            end
-        end
-    end
-    if type(CharacterMarkerDB.customColor) ~= "table" then
-        CharacterMarkerDB.customColor = { r = 1, g = 1, b = 1 }
-    end
-    if type(CharacterMarkerDB.secondCustomColor) ~= "table" then
-        CharacterMarkerDB.secondCustomColor = { r = 1, g = 1, b = 1 }
-    end
+local units = {target=L("Objetivo actual","Current target"), focus=L("Foco","Focus"),
+    bosses=L("Cualquier jefe","Any boss")}
+for i=4,#range.units do units[range.units[i]] = L("Jefe ","Boss ")..(i-3) end
+local function Distance(n)
+    if n == 0 then return L("Melee automático","Automatic melee") end
+    return "~"..n.." yd"
 end
 
--- ============================================================================
--- Callbacks
--- ============================================================================
-local function refreshPosition()
-    if _G.CharacterMarkerFrame_RepositionMarker then
-        _G.CharacterMarkerFrame_RepositionMarker()
-    end
+local panel, refresh, status
+local function Label(parent, x, y, text, font, width)
+    local f = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
+    f:SetPoint("TOPLEFT", x, -y)
+    if width then f:SetWidth(width) end
+    f:SetJustifyH("LEFT")
+    f:SetText(text)
+    return f
 end
 
-local UpdateColorRows
-
-local function callbackEnabled(_, value)
-    if value then
-        if CharacterMarkerDB.onlyCombat and not InCombatLockdown() then return end
-        if _G.CharacterMarkerFrame_Enable then _G.CharacterMarkerFrame_Enable() end
-    else
-        if _G.CharacterMarkerFrame_Disable then _G.CharacterMarkerFrame_Disable() end
-    end
+local function Button(parent, x, y, width, title, action)
+    local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
+    b:SetPoint("TOPLEFT", x, -y)
+    b:SetSize(width, 24)
+    b:SetText(title)
+    b:SetScript("OnClick", action)
+    return b
 end
 
-local function callbackCombatOnly(_, value)
-    if value and not InCombatLockdown() then
-        if _G.CharacterMarkerFrame_Disable then _G.CharacterMarkerFrame_Disable() end
-    elseif not value and CharacterMarkerDB.enabled then
-        if _G.CharacterMarkerFrame_Enable then _G.CharacterMarkerFrame_Enable() end
-    end
-end
-
-local function callbackAutoOffset(_, value)
-    if value then
-        CharacterMarkerDB.yOffset = 0
-        if _G.CharacterMarkerFrame_StartZoomTicker then _G.CharacterMarkerFrame_StartZoomTicker() end
-    else
-        if _G.CharacterMarkerFrame_StopZoomTicker then _G.CharacterMarkerFrame_StopZoomTicker() end
-    end
-    refreshPosition()
-end
-
-local function callbackSize(_, value)
-    if _G.CharacterMarkerFrame_ResizeMarker then
-        _G.CharacterMarkerFrame_ResizeMarker()
-    end
-end
-
-local function callbackDoubleArrow(_, value)
-    if _G.CharacterMarkerFrame_RefreshVisuals then
-        _G.CharacterMarkerFrame_RefreshVisuals()
-    end
-    UpdateColorRows()
-end
-
--- ============================================================================
--- Color helpers
--- ============================================================================
-local function GetClassColor()
-    local _, classToken = UnitClass("player")
-    if classToken then
-        local src = (CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[classToken])
-                 or (RAID_CLASS_COLORS   and RAID_CLASS_COLORS[classToken])
-        if src then return src.r, src.g, src.b end
-    end
-    return 1, 1, 1
-end
-
--- Module-level refs — set each time the rows are rendered by the hook
-local cmarkerSwatchInit = nil
-local cmarkerResetInit  = nil
-local cmarkerSecondColorToggleInit = nil
-local cmarkerSecondSwatchInit = nil
-local cmarkerSecondResetInit  = nil
-local cmarkerSwatchFrame = nil
-local cmarkerResetFrame  = nil
-local cmarkerSecondColorToggleFrame = nil
-local cmarkerSecondSwatchFrame = nil
-local cmarkerSecondResetFrame  = nil
-local cmarkerMainSwatchOnClick = nil
-local cmarkerSecondSwatchOnClick = nil
-
-local function EnsureSwatchClickProxy(btn, onClick)
-    if not btn then return nil end
-    if not btn.cmarkerSwatchClickProxy then
-        local proxy = CreateFrame("Button", nil, btn)
-        proxy:SetSize(14, 14)
-        proxy:SetPoint("LEFT", btn, "LEFT", 4, 0)
-        proxy:RegisterForClicks("LeftButtonUp")
-        proxy:SetFrameLevel((btn:GetFrameLevel() or 1) + 2)
-        btn.cmarkerSwatchClickProxy = proxy
-    end
-
-    btn.cmarkerSwatchClickProxy:SetScript("OnClick", onClick)
-    return btn.cmarkerSwatchClickProxy
-end
-
-local function SaveButtonOriginalState(btn)
-    if not btn or btn.cmarkerOriginalState then return end
-
-    local points = {}
-    for i = 1, btn:GetNumPoints() do
-        local point, relativeTo, relativePoint, xOfs, yOfs = btn:GetPoint(i)
-        points[#points + 1] = {
-            point = point,
-            relativeTo = relativeTo,
-            relativePoint = relativePoint,
-            xOfs = xOfs,
-            yOfs = yOfs,
-        }
-    end
-
-    local left, right, top, bottom = btn:GetHitRectInsets()
-    btn.cmarkerOriginalState = {
-        width = btn:GetWidth(),
-        height = btn:GetHeight(),
-        text = btn:GetText(),
-        onClick = btn:GetScript("OnClick"),
-        points = points,
-        hitRectInsets = { left = left, right = right, top = top, bottom = bottom },
-    }
-end
-
-local function HideButtonVisualRegions(btn, keepRegion)
-    if not btn then return end
-    if not btn.cmarkerHiddenVisualRegions then
-        btn.cmarkerHiddenVisualRegions = {}
-    end
-
-    for _, region in next, { btn:GetRegions() } do
-        if region ~= keepRegion then
-            if not btn.cmarkerHiddenVisualRegions[region] then
-                btn.cmarkerHiddenVisualRegions[region] = region:GetAlpha()
-            end
-            region:SetAlpha(0)
-        end
-    end
-end
-
-local function RestoreButtonVisualRegions(btn)
-    if not (btn and btn.cmarkerHiddenVisualRegions) then return end
-    for region, alpha in pairs(btn.cmarkerHiddenVisualRegions) do
-        if region and region.SetAlpha then
-            region:SetAlpha(alpha)
-        end
-    end
-    wipe(btn.cmarkerHiddenVisualRegions)
-end
-
-local function RestoreButtonOriginalState(btn)
-    if not (btn and btn.cmarkerOriginalState) then return end
-
-    local state = btn.cmarkerOriginalState
-    btn:SetSize(state.width, state.height)
-    btn:SetText(state.text or "")
-    btn:SetScript("OnClick", state.onClick)
-    btn:RegisterForClicks("AnyUp", "AnyDown")
-
-    btn:ClearAllPoints()
-    for _, p in ipairs(state.points or {}) do
-        btn:SetPoint(p.point, p.relativeTo, p.relativePoint, p.xOfs, p.yOfs)
-    end
-
-    local insets = state.hitRectInsets
-    if insets then
-        btn:SetHitRectInsets(insets.left, insets.right, insets.top, insets.bottom)
-    end
-end
-
-local function ResetSwatchButtonStyle(btn)
-    if not btn then return end
-
-    RestoreButtonVisualRegions(btn)
-    RestoreButtonOriginalState(btn)
-
-    if btn.cmarkerColorSwatch then
-        btn.cmarkerColorSwatch:Hide()
-    end
-    if btn.cmarkerSwatchClickProxy then
-        btn.cmarkerSwatchClickProxy:Disable()
-        btn.cmarkerSwatchClickProxy:Hide()
-        btn.cmarkerSwatchClickProxy:SetScript("OnClick", nil)
-    end
-end
-
-local function IsCmarkerInitializer(initializer)
-    return initializer == cmarkerSwatchInit
-        or initializer == cmarkerResetInit
-        or initializer == cmarkerSecondColorToggleInit
-        or initializer == cmarkerSecondSwatchInit
-        or initializer == cmarkerSecondResetInit
-end
-
-local function IsOwnedRowFrame(frame, expectedInitializer)
-    return frame and frame.cmarkerInitializer == expectedInitializer
-end
-
-local function ClearRecycledFrameRefs(frame, initializer)
-    if cmarkerSwatchFrame == frame and initializer ~= cmarkerSwatchInit then
-        cmarkerSwatchFrame = nil
-    end
-    if cmarkerResetFrame == frame and initializer ~= cmarkerResetInit then
-        cmarkerResetFrame = nil
-    end
-    if cmarkerSecondColorToggleFrame == frame and initializer ~= cmarkerSecondColorToggleInit then
-        cmarkerSecondColorToggleFrame = nil
-    end
-    if cmarkerSecondSwatchFrame == frame and initializer ~= cmarkerSecondSwatchInit then
-        cmarkerSecondSwatchFrame = nil
-    end
-    if cmarkerSecondResetFrame == frame and initializer ~= cmarkerSecondResetInit then
-        cmarkerSecondResetFrame = nil
-    end
-end
-
-local function ResetRowSharedState(row)
-    if not row then return end
-    row:SetAlpha(1)
-    if row.Button then row.Button:Enable() end
-    if row.Checkbox then row.Checkbox:Enable() end
-end
-
-local function UpdateSwatchColor()
-    if not (cmarkerSwatchFrame and cmarkerSwatchFrame.Button) then return end
-    EnsureDB()
-    local r = CharacterMarkerDB.customColor.r or 1
-    local g = CharacterMarkerDB.customColor.g or 1
-    local b = CharacterMarkerDB.customColor.b or 1
-    local tex = cmarkerSwatchFrame.Button.cmarkerColorSwatch
-    if tex then tex:SetVertexColor(r, g, b, 1) end
-end
-
-local function UpdateSecondSwatchColor()
-    if not (cmarkerSecondSwatchFrame and cmarkerSecondSwatchFrame.Button) then return end
-    EnsureDB()
-    local r = CharacterMarkerDB.secondCustomColor.r or 1
-    local g = CharacterMarkerDB.secondCustomColor.g or 1
-    local b = CharacterMarkerDB.secondCustomColor.b or 1
-    local tex = cmarkerSecondSwatchFrame.Button.cmarkerColorSwatch
-    if tex then tex:SetVertexColor(r, g, b, 1) end
-end
-
-local SWATCH_X_OFFSET = -12
-
-local function PositionSwatchButton(row, btn)
-    if not (row and row.Text and btn) then return end
-
-    local function ApplyPosition()
-        if not (btn:GetParent() and row.Text) then return end
-        btn:ClearAllPoints()
-        btn:SetPoint("LEFT", row.Text, "RIGHT", SWATCH_X_OFFSET, 0)
-    end
-
-    ApplyPosition()
-    -- Blizzard can re-anchor these controls during the same frame.
-    C_Timer.After(0, ApplyPosition)
-end
-
-UpdateColorRows = function()
-    EnsureDB()
-    local customColorEnabled = CharacterMarkerDB.useCustomColor
-    local alpha = customColorEnabled and 1 or 0.35
-    if IsOwnedRowFrame(cmarkerSwatchFrame, cmarkerSwatchInit) then
-        cmarkerSwatchFrame:SetAlpha(alpha)
-        if cmarkerSwatchFrame.Button then
-            if customColorEnabled then
-                cmarkerSwatchFrame.Button:Enable()
-                if cmarkerSwatchFrame.Button.cmarkerSwatchClickProxy then
-                    cmarkerSwatchFrame.Button.cmarkerSwatchClickProxy:Enable()
-                end
-            else
-                cmarkerSwatchFrame.Button:Disable()
-                if cmarkerSwatchFrame.Button.cmarkerSwatchClickProxy then
-                    cmarkerSwatchFrame.Button.cmarkerSwatchClickProxy:Disable()
-                end
-            end
-        end
-    end
-    if IsOwnedRowFrame(cmarkerResetFrame, cmarkerResetInit) then
-        cmarkerResetFrame:SetAlpha(alpha)
-        if cmarkerResetFrame.Button then
-            if customColorEnabled then
-                cmarkerResetFrame.Button:Enable()
-            else
-                cmarkerResetFrame.Button:Disable()
-            end
-        end
-    end
-
-    local secondRowsEnabled = CharacterMarkerDB.doubleArrow and CharacterMarkerDB.useSecondCustomColor
-    local secondAlpha = secondRowsEnabled and 1 or 0.35
-
-    if IsOwnedRowFrame(cmarkerSecondColorToggleFrame, cmarkerSecondColorToggleInit) then
-        local toggleEnabled = CharacterMarkerDB.doubleArrow
-        cmarkerSecondColorToggleFrame:SetAlpha(toggleEnabled and 1 or 0.35)
-        if cmarkerSecondColorToggleFrame.Checkbox then
-            if toggleEnabled then
-                cmarkerSecondColorToggleFrame.Checkbox:Enable()
-            else
-                cmarkerSecondColorToggleFrame.Checkbox:Disable()
-            end
-        end
-    end
-
-    if IsOwnedRowFrame(cmarkerSecondSwatchFrame, cmarkerSecondSwatchInit) then
-        cmarkerSecondSwatchFrame:SetAlpha(secondAlpha)
-        if cmarkerSecondSwatchFrame.Button then
-            if secondRowsEnabled then
-                cmarkerSecondSwatchFrame.Button:Enable()
-                if cmarkerSecondSwatchFrame.Button.cmarkerSwatchClickProxy then
-                    cmarkerSecondSwatchFrame.Button.cmarkerSwatchClickProxy:Enable()
-                end
-            else
-                cmarkerSecondSwatchFrame.Button:Disable()
-                if cmarkerSecondSwatchFrame.Button.cmarkerSwatchClickProxy then
-                    cmarkerSecondSwatchFrame.Button.cmarkerSwatchClickProxy:Disable()
-                end
-            end
-        end
-    end
-    if IsOwnedRowFrame(cmarkerSecondResetFrame, cmarkerSecondResetInit) then
-        cmarkerSecondResetFrame:SetAlpha(secondAlpha)
-        if cmarkerSecondResetFrame.Button then
-            if secondRowsEnabled then cmarkerSecondResetFrame.Button:Enable() else cmarkerSecondResetFrame.Button:Disable() end
-        end
-    end
-end
-
--- Hook SettingsListElementMixin.Init: base mixin called for ALL list rows.
--- We identify our rows by initializer identity and cache the frame refs.
-hooksecurefunc(SettingsListElementMixin, "Init", function(self, initializer)
-    local wasOwned = IsCmarkerInitializer(self.cmarkerInitializer)
-    local isOwned = IsCmarkerInitializer(initializer)
-
-    self.cmarkerInitializer = initializer
-    ClearRecycledFrameRefs(self, initializer)
-
-    if not isOwned then
-        if self.Button then
-            ResetSwatchButtonStyle(self.Button)
-        end
-        if wasOwned then
-            ResetRowSharedState(self)
-        end
-    end
-
-    if initializer == cmarkerSwatchInit then
-        cmarkerSwatchFrame = self
-        local btn = self.Button
-        if btn then
-            SaveButtonOriginalState(btn)
-            btn:SetText("")
-            btn:SetSize(22, 20)
-            btn:RegisterForClicks("LeftButtonUp")
-            btn:SetHitRectInsets(0, 0, 0, 0)
-            PositionSwatchButton(self, btn)
-            if cmarkerMainSwatchOnClick then
-                btn:SetScript("OnClick", cmarkerMainSwatchOnClick)
-            end
-
-            if not btn.cmarkerColorSwatch then
-                btn.cmarkerColorSwatch = btn:CreateTexture(nil, "OVERLAY")
-                btn.cmarkerColorSwatch:SetTexture("Interface/BUTTONS/WHITE8X8")
-                btn.cmarkerColorSwatch:SetSize(14, 14)
-                btn.cmarkerColorSwatch:SetPoint("LEFT", btn, "LEFT", 4, 0)
-            end
-            btn.cmarkerColorSwatch:Show()
-            HideButtonVisualRegions(btn, btn.cmarkerColorSwatch)
-            local proxy = EnsureSwatchClickProxy(btn, cmarkerMainSwatchOnClick)
-            if proxy then
-                proxy:Show()
-                proxy:Enable()
-            end
-            UpdateSwatchColor()
-        end
-        UpdateColorRows()
-    elseif initializer == cmarkerResetInit then
-        cmarkerResetFrame = self
-        UpdateColorRows()
-    elseif initializer == cmarkerSecondColorToggleInit then
-        cmarkerSecondColorToggleFrame = self
-        UpdateColorRows()
-    elseif initializer == cmarkerSecondSwatchInit then
-        cmarkerSecondSwatchFrame = self
-        local btn = self.Button
-        if btn then
-            SaveButtonOriginalState(btn)
-            btn:SetText("")
-            btn:SetSize(22, 20)
-            btn:RegisterForClicks("LeftButtonUp")
-            btn:SetHitRectInsets(0, 0, 0, 0)
-            PositionSwatchButton(self, btn)
-            if cmarkerSecondSwatchOnClick then
-                btn:SetScript("OnClick", cmarkerSecondSwatchOnClick)
-            end
-
-            if not btn.cmarkerColorSwatch then
-                btn.cmarkerColorSwatch = btn:CreateTexture(nil, "OVERLAY")
-                btn.cmarkerColorSwatch:SetTexture("Interface/BUTTONS/WHITE8X8")
-                btn.cmarkerColorSwatch:SetSize(14, 14)
-                btn.cmarkerColorSwatch:SetPoint("LEFT", btn, "LEFT", 4, 0)
-            end
-            btn.cmarkerColorSwatch:Show()
-            HideButtonVisualRegions(btn, btn.cmarkerColorSwatch)
-            local proxy = EnsureSwatchClickProxy(btn, cmarkerSecondSwatchOnClick)
-            if proxy then
-                proxy:Show()
-                proxy:Enable()
-            end
-            UpdateSecondSwatchColor()
-        end
-        UpdateColorRows()
-    elseif initializer == cmarkerSecondResetInit then
-        cmarkerSecondResetFrame = self
-        UpdateColorRows()
-    end
-end)
-
-local function callbackCustomColor(_, value)
-    if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-    UpdateColorRows()
-end
-
-local function callbackSecondCustomColor(_, value)
-    if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-    UpdateColorRows()
-end
-
-local function ShowColorPicker(initialR, initialG, initialB, onChanged, onCancelled)
+local function Picker(db, key, enableKey)
     if not ColorPickerFrame and UIParentLoadAddOn then
-        pcall(UIParentLoadAddOn, "Blizzard_ColorPicker")
+        UIParentLoadAddOn("Blizzard_ColorPicker")
     end
-    if not ColorPickerFrame then
-        return
+    if not ColorPickerFrame then return end
+    local previous, enabled = db[key], enableKey and db[enableKey]
+    local function Set(color, on)
+        db[key] = color
+        if enableKey then db[enableKey] = on end
+        ns.Apply()
+    end
+    ColorPickerFrame:SetupColorPickerAndShow({
+        r=previous.r, g=previous.g, b=previous.b, hasOpacity=false,
+        swatchFunc=function()
+            local r,g,b = ColorPickerFrame:GetColorRGB()
+            Set({r=r,g=g,b=b},true)
+        end,
+        cancelFunc=function() Set(previous,enabled) end,
+    })
+end
+
+function ns.UpdateStatus()
+    if not status or not panel:IsVisible() then return end
+    local p, state = range.profile, range.state
+    local method = Distance(p.yards)
+    if state ~= "off" then
+        if range.spell then method = C_Spell.GetSpellName(range.spell) or method
+        elseif range.item and p.yards == 0 then method = L("~5 yd (estimado)","~5 yd (estimated)") end
+    end
+    status:SetText(units[p.unit].."  ·  "..method.."\n"..states[state])
+end
+
+local function Build()
+    local root = CreateFrame("Frame", nil, panel)
+    root:SetSize(566, 506)
+    root:SetPoint("TOPLEFT", 0, 0)
+    local function Fit()
+        local w,h = panel:GetSize()
+        if w > 0 and h > 0 then root:SetScale(math.min(1, w/566, h/506)) end
+    end
+    panel:SetScript("OnSizeChanged", Fit)
+    local general = CreateFrame("Frame", nil, root)
+    local alerts = CreateFrame("Frame", nil, root)
+    general:SetAllPoints(root)
+    alerts:SetAllPoints(root)
+    local sync, syncing, rangeTab = {}, false, false
+    local function Bind(fn) sync[#sync+1] = fn end
+    local function DB(parent) return parent == alerts and range.profile or CharacterMarkerDB end
+    local function Action(fn)
+        return function() fn(); ns.Apply() end
     end
 
-    local info = {
-        hasOpacity = false,
-        opacity = 1,
-        r = initialR,
-        g = initialG,
-        b = initialB,
-        swatchFunc = function()
-            local r, g, b = ColorPickerFrame:GetColorRGB()
-            onChanged(r, g, b)
-        end,
-        cancelFunc = function()
-            onCancelled(initialR, initialG, initialB)
-        end,
-    }
-
-    if ColorPickerFrame.SetupColorPickerAndShow then
-        local ok = pcall(function()
-            ColorPickerFrame:SetupColorPickerAndShow(info)
+    local function Check(parent, x, y, key, text, allowed)
+        local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+        box:SetSize(25,25)
+        box:SetPoint("TOPLEFT",x,-y)
+        local label = box.Text or box:CreateFontString(nil,"ARTWORK","GameFontNormal")
+        label:ClearAllPoints()
+        label:SetPoint("LEFT",box,"RIGHT",3,0)
+        label:SetText(text)
+        box:SetScript("OnClick",Action(function() DB(parent)[key] = box:GetChecked() == true end))
+        Bind(function()
+            box:SetChecked(DB(parent)[key])
+            local on = not allowed or allowed()
+            box:SetEnabled(on)
+            label:SetAlpha(on and 1 or .4)
         end)
-        if ok then
-            return
+    end
+
+    local function Slider(parent, x, y, width, title, low, high, get, set, allowed)
+        local label = Label(parent,x,y,"","GameFontHighlightSmall")
+        local slider = CreateFrame("Slider",nil,parent,"UISliderTemplateWithLabels")
+        slider:SetPoint("TOPLEFT",x,-y-16)
+        slider:SetSize(width,16)
+        slider:SetMinMaxValues(low,high)
+        slider:SetValueStep(1)
+        slider:SetObeyStepOnDrag(true)
+        slider.Low:SetText("")
+        slider.High:SetText("")
+        slider.Text:SetText("")
+        slider:SetScript("OnValueChanged",function(_,v)
+            if syncing then return end
+            v = math.floor(v+.5)
+            if v ~= get() then set(v) end
+        end)
+        Bind(function()
+            local v = get()
+            local on = not allowed or allowed()
+            slider:SetValue(v)
+            slider:SetEnabled(on)
+            label:SetText(title.."   |cffffd100"..v.."|r")
+            label:SetAlpha(on and 1 or .4)
+        end)
+    end
+
+    local function Value(parent, x, y, width, key, title, low, high, allowed)
+        Slider(parent,x,y,width,title,low,high,function() return DB(parent)[key] end,
+            function(v) DB(parent)[key] = v; ns.Apply() end,allowed)
+    end
+
+    local function Swatch(parent,x,y,key,enableKey,allowed)
+        local b = Button(parent,x,y,45,"",function() Picker(DB(parent),key,enableKey) end)
+        local chip = b:CreateTexture(nil,"OVERLAY")
+        chip:SetPoint("CENTER")
+        chip:SetSize(29,12)
+        Bind(function()
+            local clr = DB(parent)[key]
+            chip:SetColorTexture(clr.r,clr.g,clr.b,1)
+            local on = not allowed or allowed()
+            b:SetEnabled(on)
+            b:SetAlpha(on and 1 or .4)
+        end)
+    end
+
+    local function Menu(y, title, key, values, format)
+        Label(alerts,16,y+7,title)
+        local menu = CreateFrame("DropdownButton",nil,alerts,"WowStyle1DropdownTemplate")
+        menu:SetPoint("TOPLEFT",111,-y)
+        menu:SetWidth(177)
+        menu:SetupMenu(function(_,rootMenu)
+            rootMenu:SetScrollMode(260)
+            local function Selected(value) return range.profile[key] == value end
+            local function Select(value)
+                range.profile[key] = value
+                ns.Apply()
+            end
+            for _, value in ipairs(values) do rootMenu:CreateRadio(format(value),Selected,Select,value) end
+        end)
+        Bind(function() menu:GenerateMenu() end)
+    end
+
+    Label(root,15,12,"CharPosition  |cffaaaaaa"..C_AddOns.GetAddOnMetadata(addon,"Version").."|r","GameFontNormalLarge")
+    local tab1 = Button(root,14,42,135,L("Marcador","Marker"),function() rangeTab=false; refresh() end)
+    local tab2 = Button(root,152,42,135,L("Rango","Range"),function() rangeTab=true; refresh() end)
+    Label(general,16,79,L("Toda la cuenta","Account-wide"),"GameFontNormal")
+    Check(general,14,99,"enabled",L("Activar marcador","Enable marker"))
+    Check(general,14,126,"onlyCombat",L("Mostrar solo en combate","Show only in combat"))
+    Check(general,14,153,"autoOffset",L("Ajustar altura según el zoom","Adjust height to zoom"))
+    Value(general,18,190,122,"size",L("Tamaño","Size"),10,200)
+    Value(general,162,190,122,"mountOffset",L("Montura Y","Mount Y"),-200,200)
+    Value(general,18,235,122,"xOffset",L("Horizontal","Horizontal"),-200,200)
+    Value(general,162,235,122,"yOffset",L("Vertical","Vertical"),-200,200)
+    Button(general,15,279,272,L("Restablecer posición","Reset position"),Action(function()
+        local db = CharacterMarkerDB
+        db.xOffset,db.yOffset,db.mountOffset = 0,0,0
+    end))
+    Check(general,14,313,"useCustomColor",L("Color personalizado","Custom color"))
+    Swatch(general,241,313,"customColor","useCustomColor")
+    Button(general,15,341,272,L("Usar color de clase","Use class color"),Action(function()
+        CharacterMarkerDB.useCustomColor = false
+    end))
+    Check(general,14,371,"doubleArrow",L("Doble flecha","Double arrow"))
+    local function Double() return CharacterMarkerDB.doubleArrow end
+    Check(general,14,398,"useSecondCustomColor",L("Segundo color independiente","Independent second color"),Double)
+    Swatch(general,241,398,"secondCustomColor","useSecondCustomColor",Double)
+    local resetSecond = Button(general,15,426,272,L("Igualar al color principal","Match main color"),Action(function()
+        local c = CharacterMarkerDB.customColor
+        CharacterMarkerDB.secondCustomColor = {r=c.r,g=c.g,b=c.b}
+        CharacterMarkerDB.useSecondCustomColor = false
+    end))
+    Bind(function() resetSecond:SetEnabled(Double()) end)
+    Button(general,15,464,272,L("Restablecer marcador","Reset marker"),Action(ns.ResetGeneral))
+
+    local spec = Label(alerts,16,79,"","GameFontNormal",270)
+    Check(alerts,14,99,"enabled",L("Activar aviso de rango","Enable range alert"))
+    Check(alerts,14,125,"combatOnly",L("Avisar solo en combate","Alert only in combat"))
+    Button(alerts,15,155,134,"Caster / Healer",Action(function() range.Preset(true) end))
+    Button(alerts,152,155,135,"Melee",Action(function() range.Preset(false) end))
+    Menu(188,L("Referencia","Reference"),"unit",range.units,function(v) return units[v] end)
+    Menu(219,L("Alcance","Range"),"yards",range.distances,Distance)
+    local border = Button(alerts,15,254,134,L("Solo borde","Outline"),Action(function() range.profile.border=true end))
+    local full = Button(alerts,152,254,135,L("Flecha completa","Full arrow"),Action(function() range.profile.border=false end))
+    Value(alerts,18,287,266,"width",L("Grosor del borde (px)","Outline width (px)"),1,5,function() return range.profile.border end)
+    local function ColorRow(y, title, key, base)
+        Label(alerts,16,y+6,title)
+        Swatch(alerts,105,y,key,nil,function() return not range.profile[base] end)
+        Check(alerts,155,y,base,L("Habitual","Normal"))
+    end
+    ColorRow(330,L("Dentro","In range"),"inRange","baseIn")
+    ColorRow(360,L("Fuera","Out of range"),"outOfRange","baseOut")
+    Button(alerts,15,392,272,L("Intercambiar colores","Swap colors"),Action(range.Swap))
+    Label(alerts,16,424,L("Los valores en yardas son aproximados. Sin objetivo, el borde se muestra en dorado.",
+        "Yard thresholds are approximate. With no target the outline turns gold."),"GameFontHighlightSmall",270)
+    Button(alerts,15,464,272,L("Restablecer rango","Reset range"),Action(range.Reset))
+
+    -- Independent simulation. It never writes to the live range state.
+    Label(root,311,15,L("Vista previa","Preview"),"GameFontNormalLarge")
+    local sample = CreateFrame("Frame",nil,root)
+    sample:SetPoint("TOPLEFT",311,-43)
+    sample:SetSize(239,185)
+    local bg = sample:CreateTexture(nil,"BACKGROUND")
+    bg:SetAllPoints(sample)
+    bg:SetColorTexture(.08,.105,.15,1)
+    local preview = ns.CreateMarker(sample)
+    preview:SetPoint("CENTER",sample,"CENTER",0,0)
+    local caption = Label(root,311,237,"","GameFontNormal",239)
+    local sim, distance = "none", 4
+    local function Test(state)
+        return function()
+            sim = state
+            local limit = range.profile.yards == 0 and 5 or range.profile.yards
+            if state == "near" then distance = limit - 1 end
+            if state == "far" then distance = limit + 3 end
+            refresh()
         end
     end
-
-    ColorPickerFrame:Hide()
-
-    ColorPickerFrame.func = function()
-        local r, g, b = ColorPickerFrame:GetColorRGB()
-        onChanged(r, g, b)
-    end
-    ColorPickerFrame.cancelFunc = function(prev)
-        if type(prev) == "table" then
-            onCancelled(prev.r or initialR, prev.g or initialG, prev.b or initialB)
-        else
-            onCancelled(initialR, initialG, initialB)
+    Button(root,311,260,116,L("Dentro","In range"),Test("near"))
+    Button(root,431,260,119,L("Fuera","Out of range"),Test("far"))
+    Button(root,311,288,116,states.none,Test("none"))
+    Button(root,431,288,119,states.unknown,Test("unknown"))
+    Slider(root,315,323,231,L("Simular distancia (yd)","Simulate distance (yd)"),0,45,
+        function() return distance end,function(v) distance=v; sim="distance"; refresh() end)
+    Label(root,311,365,L("La prueba de melee usa 5 yd. Los botones Caster y Melee aplican colores y alcance a esta especialización.",
+        "Melee tests use 5 yd. Caster and Melee apply colors and range to this specialization."),"GameFontHighlightSmall",239)
+    Label(root,311,411,L("Estado en el juego","Live status"),"GameFontNormal")
+    status = Label(root,311,435,"","GameFontHighlightSmall",239)
+    refresh = function()
+        if syncing or not range.profile then return end
+        syncing = true
+        Fit()
+        local p = range.profile
+        general:SetShown(not rangeTab)
+        alerts:SetShown(rangeTab)
+        tab1:SetEnabled(rangeTab)
+        tab2:SetEnabled(not rangeTab)
+        border:SetEnabled(not p.border)
+        full:SetEnabled(p.border)
+        spec:SetText(L("Especialización · ","Specialization · ")..(range.specName or L("Sin especialización","None")))
+        for _, fn in ipairs(sync) do fn() end
+        local state = sim
+        if sim == "distance" then
+            state = distance <= (p.yards == 0 and 5 or p.yards) and "near" or "far"
         end
+        if not p.enabled and not rangeTab then state = "off" end
+        local scale = math.min(1, 142 / CharacterMarkerDB.size)
+        ns.Draw(preview,state,scale)
+        local example = not p.enabled and rangeTab and L(" (prueba)"," (test)") or ""
+        caption:SetText(states[state]..example..(scale<1 and "  ·  "..math.floor(scale*100).."%" or ""))
+        ns.UpdateStatus()
+        syncing = false
     end
-    ColorPickerFrame.opacityFunc = nil
-    ColorPickerFrame.hasOpacity = false
-    ColorPickerFrame:SetColorRGB(initialR, initialG, initialB)
-    ColorPickerFrame.previousValues = { r = initialR, g = initialG, b = initialB }
-    ColorPickerFrame:Show()
 end
 
--- ============================================================================
--- Settings registration
--- ============================================================================
-local settingsInitialized = false
-
-local function RegisterSettings()
-    if settingsInitialized then return end
-    EnsureDB()
-
-    local category = Settings.RegisterVerticalLayoutCategory(myfullname)
-
-    -- ── Behavior ─────────────────────────────────────────────────────────────
-    local behaviorHeader = Settings.CreateElementInitializer(
-        "SettingsListSectionHeaderTemplate", { name = "Behavior" })
-    Settings.RegisterInitializer(category, behaviorHeader)
-
-    local enabledSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_Enabled", "enabled",
-        CharacterMarkerDB, Settings.VarType.Boolean,
-        "Enable CharacterMarker", DEFAULTS.enabled
-    )
-    enabledSetting:SetValueChangedCallback(callbackEnabled)
-    Settings.CreateCheckbox(category, enabledSetting, "Toggle the arrow marker on/off.")
-
-    local combatSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_OnlyCombat", "onlyCombat",
-        CharacterMarkerDB, Settings.VarType.Boolean,
-        "Combat only", DEFAULTS.onlyCombat
-    )
-    combatSetting:SetValueChangedCallback(callbackCombatOnly)
-    Settings.CreateCheckbox(category, combatSetting, "Only show marker while in combat.")
-
-    local autoOffsetSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_AutoOffset", "autoOffset",
-        CharacterMarkerDB, Settings.VarType.Boolean,
-        "Auto offset (zoom-based)", DEFAULTS.autoOffset
-    )
-    autoOffsetSetting:SetValueChangedCallback(callbackAutoOffset)
-    Settings.CreateCheckbox(category, autoOffsetSetting, "Adjust vertical position based on camera zoom level.")
-
-    -- ── Position ──────────────────────────────────────────────────────────────
-    local positionHeader = Settings.CreateElementInitializer(
-        "SettingsListSectionHeaderTemplate", { name = "Position" })
-    Settings.RegisterInitializer(category, positionHeader)
-
-    local sizeSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_Size", "size",
-        CharacterMarkerDB, Settings.VarType.Number,
-        "Marker size", DEFAULTS.size
-    )
-    sizeSetting:SetValueChangedCallback(callbackSize)
-    local sizeOptions = Settings.CreateSliderOptions(10, 200, 1)
-    sizeOptions:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
-        return string.format("%.0f", value)
-    end)
-    Settings.CreateSlider(category, sizeSetting, sizeOptions, "Size of the arrow marker in pixels.")
-
-    local xOffsetSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_XOffset", "xOffset",
-        CharacterMarkerDB, Settings.VarType.Number,
-        "Horizontal offset", DEFAULTS.xOffset
-    )
-    xOffsetSetting:SetValueChangedCallback(refreshPosition)
-    local xOptions = Settings.CreateSliderOptions(-200, 200, 1)
-    xOptions:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
-        return string.format("%.0f", value)
-    end)
-    Settings.CreateSlider(category, xOffsetSetting, xOptions, "Horizontal position offset of the marker.")
-
-    local yOffsetSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_YOffset", "yOffset",
-        CharacterMarkerDB, Settings.VarType.Number,
-        "Vertical offset", DEFAULTS.yOffset
-    )
-    yOffsetSetting:SetValueChangedCallback(refreshPosition)
-    local yOptions = Settings.CreateSliderOptions(-200, 200, 1)
-    yOptions:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
-        return string.format("%.0f", value)
-    end)
-    Settings.CreateSlider(category, yOffsetSetting, yOptions, "Vertical position offset of the marker.")
-
-    local mountOffsetSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_MountOffset", "mountOffset",
-        CharacterMarkerDB, Settings.VarType.Number,
-        "Mount Y offset", DEFAULTS.mountOffset
-    )
-    mountOffsetSetting:SetValueChangedCallback(refreshPosition)
-    local mountOptions = Settings.CreateSliderOptions(-200, 200, 1)
-    mountOptions:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(value)
-        return string.format("%.0f", value)
-    end)
-    Settings.CreateSlider(category, mountOffsetSetting, mountOptions,
-        "Extra vertical offset applied automatically when you are mounted.")
-
-    local resetPositionInit = CreateSettingsButtonInitializer(
-        "", "Reset position to defaults",
-        function()
-            xOffsetSetting:SetValue(DEFAULTS.xOffset)
-            yOffsetSetting:SetValue(DEFAULTS.yOffset)
-            mountOffsetSetting:SetValue(DEFAULTS.mountOffset)
-            refreshPosition()
-        end,
-        "Reset horizontal, vertical and mount offsets to their default values.",
-        false
-    )
-    Settings.RegisterInitializer(category, resetPositionInit)
-
-    -- ── Marker Color ──────────────────────────────────────────────────────────
-    local colorHeader = Settings.CreateElementInitializer(
-        "SettingsListSectionHeaderTemplate", { name = "Marker Color" })
-    Settings.RegisterInitializer(category, colorHeader)
-
-    local colorSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_UseCustomColor", "useCustomColor",
-        CharacterMarkerDB, Settings.VarType.Boolean,
-        "Use custom color", DEFAULTS.useCustomColor
-    )
-    colorSetting:SetValueChangedCallback(callbackCustomColor)
-    Settings.CreateCheckbox(category, colorSetting,
-        "Apply a custom tint to the arrow marker instead of your class color.")
-
-    local function OpenColorPicker()
-        EnsureDB()
-        local prevR = CharacterMarkerDB.customColor.r
-        local prevG = CharacterMarkerDB.customColor.g
-        local prevB = CharacterMarkerDB.customColor.b
-        ShowColorPicker(
-            prevR,
-            prevG,
-            prevB,
-            function(r, g, b)
-                CharacterMarkerDB.customColor = { r = r, g = g, b = b }
-                if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-                UpdateSwatchColor()
-            end,
-            function(r, g, b)
-                CharacterMarkerDB.customColor = { r = r, g = g, b = b }
-                if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-                UpdateSwatchColor()
-            end
-        )
-    end
-    cmarkerMainSwatchOnClick = OpenColorPicker
-
-    -- Row: "Select color:  [■]"
-    local swatchInit = CreateSettingsButtonInitializer(
-        "    Select color:", "  ",
-        function() OpenColorPicker() end,
-        "Click the color square to pick a custom marker color.",
-        false
-    )
-    cmarkerSwatchInit = swatchInit
-    Settings.RegisterInitializer(category, swatchInit)
-
-    -- Row: "Reset to class color"
-    local resetInit = CreateSettingsButtonInitializer(
-        "", "Reset to class color",
-        function()
-            local r, g, b = GetClassColor()
-            CharacterMarkerDB.customColor = { r = r, g = g, b = b }
-            if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-            UpdateSwatchColor()
-        end,
-        "Reset the marker color back to your class color.",
-        false
-    )
-    cmarkerResetInit = resetInit
-    Settings.RegisterInitializer(category, resetInit)
-
-    local doubleArrowSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_DoubleArrow", "doubleArrow",
-        CharacterMarkerDB, Settings.VarType.Boolean,
-        "Double arrow", DEFAULTS.doubleArrow
-    )
-    doubleArrowSetting:SetValueChangedCallback(callbackDoubleArrow)
-    Settings.CreateCheckbox(category, doubleArrowSetting,
-        "Show a second arrow below the main arrow. Size and position are shared.")
-
-    local secondColorSetting = Settings.RegisterAddOnSetting(
-        category, "CMarker_UseSecondCustomColor", "useSecondCustomColor",
-        CharacterMarkerDB, Settings.VarType.Boolean,
-        "Use independent color for second arrow", DEFAULTS.useSecondCustomColor
-    )
-    secondColorSetting:SetValueChangedCallback(callbackSecondCustomColor)
-    local secondColorToggleInit = Settings.CreateCheckbox(category, secondColorSetting,
-        "Enable a separate color for the second arrow.")
-    cmarkerSecondColorToggleInit = secondColorToggleInit
-
-    local function OpenSecondColorPicker()
-        EnsureDB()
-        local prevR = CharacterMarkerDB.secondCustomColor.r
-        local prevG = CharacterMarkerDB.secondCustomColor.g
-        local prevB = CharacterMarkerDB.secondCustomColor.b
-        ShowColorPicker(
-            prevR,
-            prevG,
-            prevB,
-            function(r, g, b)
-                CharacterMarkerDB.secondCustomColor = { r = r, g = g, b = b }
-                if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-                UpdateSecondSwatchColor()
-            end,
-            function(r, g, b)
-                CharacterMarkerDB.secondCustomColor = { r = r, g = g, b = b }
-                if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-                UpdateSecondSwatchColor()
-            end
-        )
-    end
-    cmarkerSecondSwatchOnClick = OpenSecondColorPicker
-
-    local secondSwatchInit = CreateSettingsButtonInitializer(
-        "    Second arrow color:", "  ",
-        function() OpenSecondColorPicker() end,
-        "Click the color square to pick a custom color for the second arrow.",
-        false
-    )
-    cmarkerSecondSwatchInit = secondSwatchInit
-    Settings.RegisterInitializer(category, secondSwatchInit)
-
-    local secondResetInit = CreateSettingsButtonInitializer(
-        "", "Reset second arrow color",
-        function()
-            local r, g, b = CharacterMarkerDB.customColor.r, CharacterMarkerDB.customColor.g, CharacterMarkerDB.customColor.b
-            CharacterMarkerDB.secondCustomColor = { r = r, g = g, b = b }
-            if _G.CharacterMarkerFrame_UpdateColor then _G.CharacterMarkerFrame_UpdateColor() end
-            UpdateSecondSwatchColor()
-        end,
-        "Reset the second arrow custom color to match the main custom color.",
-        false
-    )
-    cmarkerSecondResetInit = secondResetInit
-    Settings.RegisterInitializer(category, secondResetInit)
-
-    UpdateSwatchColor()
-    UpdateSecondSwatchColor()
-    UpdateColorRows()
-
-    Settings.RegisterAddOnCategory(category)
-    settingsInitialized = true
+function ns.SyncOptions()
+    if refresh and panel:IsVisible() then refresh() end
 end
 
--- ============================================================================
--- Initialization
--- ============================================================================
-local optFrame = CreateFrame("Frame")
-optFrame:RegisterEvent("ADDON_LOADED")
-optFrame:SetScript("OnEvent", function(self, event, loadedAddonName)
-    if event ~= "ADDON_LOADED" or loadedAddonName ~= myname then return end
-    EnsureDB()
-    if Settings and Settings.RegisterVerticalLayoutCategory then
-        RegisterSettings()
-    end
+local init = CreateFrame("Frame")
+init:RegisterEvent("ADDON_LOADED")
+init:SetScript("OnEvent",function(self,_,name)
+    if name ~= addon then return end
     self:UnregisterEvent("ADDON_LOADED")
+    panel = CreateFrame("Frame")
+    panel:Hide()
+    panel:SetScript("OnShow",function()
+        if not refresh then Build() end
+        refresh()
+    end)
+    local category = Settings.RegisterCanvasLayoutCategory(panel,"CharPosition")
+    Settings.RegisterAddOnCategory(category)
 end)
-
--- EOF

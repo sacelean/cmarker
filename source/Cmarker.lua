@@ -1,4 +1,5 @@
--- cmarker - Midnight 12.0.1 compatible
+local _, ns = ...
+local melee = ns.melee
 
 -- Defaults
 local DEFAULT_SIZE    = 47
@@ -22,23 +23,8 @@ local ZOOM_MIN         = 4.5
 local HYPERBOLA_A      = -1989.9531
 local HYPERBOLA_B      = -13.3723
 
-CharacterMarkerDB = CharacterMarkerDB or {
-    enabled         = true,
-    size            = DEFAULT_SIZE,
-    xOffset         = 0,       -- horizontal offset (0 = centered)
-    yOffset         = 0,       -- delta on top of auto offset (0 = no fine tuning)
-    mountOffset     = 0,       -- extra Y offset applied when mounted
-    onlyCombat      = false,
-    autoOffset      = true,    -- automatic offset based on camera zoom
-    useCustomColor  = false,   -- use custom color instead of class color
-    customColor     = { r=1, g=1, b=1 },  -- custom color when enabled
-    doubleArrow         = false,   -- show a second arrow below the main one
-    useSecondCustomColor = false,  -- use custom color for second arrow
-    secondCustomColor    = { r=1, g=1, b=1 },
-}
-
--- Initialize missing values in database
 local function InitializeDB()
+    if type(CharacterMarkerDB) ~= "table" then CharacterMarkerDB = {} end
     if CharacterMarkerDB.size == nil then CharacterMarkerDB.size = DEFAULT_SIZE end
     if CharacterMarkerDB.xOffset == nil then CharacterMarkerDB.xOffset = 0 end
     if CharacterMarkerDB.yOffset == nil then CharacterMarkerDB.yOffset = 0 end
@@ -73,10 +59,6 @@ local CLASS_COLORS = {
 local marker = nil
 local zoomTicker = nil
 
-local function Log(...)
-    -- Debug logging disabled
-end
-
 local function GetClassColor()
     local _, classToken = UnitClass("player")
     if not classToken then return 1, 1, 1 end
@@ -88,40 +70,6 @@ local function GetClassColor()
     
     -- Ensure we always return valid numbers
     return (src.r or 1), (src.g or 1), (src.b or 1)
-end
-
-local function GetMarkerColor()
-    -- Initialize DB if needed
-    if not CharacterMarkerDB.customColor then
-        CharacterMarkerDB.customColor = { r=1, g=1, b=1 }
-    end
-    
-    -- Check if useCustomColor is enabled
-    if CharacterMarkerDB.useCustomColor then
-        local customC = CharacterMarkerDB.customColor
-        if customC and (customC.r or customC.g or customC.b) then
-            -- Use custom color if it's set
-            return (customC.r or 1), (customC.g or 1), (customC.b or 1)
-        end
-    end
-    
-    -- Fall back to class color
-    return GetClassColor()
-end
-
-local function GetSecondMarkerColor()
-    if not CharacterMarkerDB.secondCustomColor then
-        CharacterMarkerDB.secondCustomColor = { r=1, g=1, b=1 }
-    end
-
-    if CharacterMarkerDB.useSecondCustomColor then
-        local c = CharacterMarkerDB.secondCustomColor
-        if c and (c.r or c.g or c.b) then
-            return (c.r or 1), (c.g or 1), (c.b or 1)
-        end
-    end
-
-    return GetMarkerColor()
 end
 
 -- Calculate offset based on current zoom (calibrated hyperbolic curve)
@@ -143,7 +91,6 @@ local function RepositionMarker()
     end
     marker:ClearAllPoints()
     marker:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
-    Log("xOffset:", xOffset, "yOffset:", yOffset, "zoom:", GetCameraZoom(), "mounted:", IsMounted())
 end
 
 local function StartZoomTicker()
@@ -163,186 +110,130 @@ local function StopZoomTicker()
     end
 end
 
-local function CreateMarker()
-    if marker then return end
-
-    local h = CharacterMarkerDB.size or DEFAULT_SIZE
-
-    marker = CreateFrame("Frame", "CharacterMarkerFrame", UIParent)
-    marker:SetSize(h / 2, h)
-    marker:SetFrameStrata("BACKGROUND")
-    marker:SetFrameLevel(1)
-    marker:EnableMouse(false)
-
-    marker.tex = marker:CreateTexture(nil, "BACKGROUND")
-    marker.tex:SetAllPoints(marker)
-
-    local atlasOk = pcall(function()
-        marker.tex:SetAtlas("CovenantSanctum-Renown-Arrow-Depressed")
-    end)
-    if not atlasOk then
-        marker.tex:SetTexture("Interface\\BUTTONS\\Arrow-Down-Up")
+-- Both the panel and live marker use the same atlas and geometry.
+local function Arrow(parent, layer)
+    local tex = parent:CreateTexture(nil, layer)
+    if not pcall(tex.SetAtlas, tex, "CovenantSanctum-Renown-Arrow-Depressed") then
+        tex:SetTexture("Interface\\BUTTONS\\Arrow-Down-Up")
     end
-    marker.tex:SetDesaturated(true)
-    marker.tex:SetRotation(ROTATION)
+    tex:SetDesaturated(true)
+    tex:SetRotation(ROTATION)
+    return tex
+end
 
-    marker.tex2 = marker:CreateTexture(nil, "BACKGROUND")
-    marker.tex2:SetPoint("TOP", marker.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
+function ns.CreateMarker(parent, name)
+    local f = CreateFrame("Frame", name, parent)
+    f:EnableMouse(false)
+    f.tex = Arrow(f, "ARTWORK")
+    f.tex:SetAllPoints(f)
+    f.tex2 = Arrow(f, "ARTWORK")
+    return f
+end
 
-    local atlas2Ok = pcall(function()
-        marker.tex2:SetAtlas("CovenantSanctum-Renown-Arrow-Depressed")
-    end)
-    if not atlas2Ok then
-        marker.tex2:SetTexture("Interface\\BUTTONS\\Arrow-Down-Up")
+local function SetOutline(parent, tex, color, width)
+    if not color then
+        if tex.rim then
+            for _, edge in ipairs(tex.rim) do edge:Hide() end
+        end
+        return
     end
-    marker.tex2:SetDesaturated(true)
-    marker.tex2:SetRotation(ROTATION)
-    marker.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
+    if not tex.rim then
+        tex.rim = {}
+        for i=1,8 do tex.rim[i] = Arrow(parent, "BORDER") end
+    end
+    for i, edge in ipairs(tex.rim) do
+        local angle = i * math.pi / 4
+        edge:ClearAllPoints()
+        local x,y = width * math.cos(angle), width * math.sin(angle)
+        edge:SetPoint("TOPLEFT", tex, "TOPLEFT", x, y)
+        edge:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", x, y)
+        edge:SetVertexColor(color.r, color.g, color.b)
+        edge:Show()
+    end
+end
 
-    local r, g, b = GetMarkerColor()
-    -- Ensure values are valid numbers
-    r, g, b = (r or 1), (g or 1), (b or 1)
-    marker.tex:SetVertexColor(r, g, b)
-
-    local r2, g2, b2 = GetSecondMarkerColor()
-    r2, g2, b2 = (r2 or 1), (g2 or 1), (b2 or 1)
-    marker.tex2:SetVertexColor(r2, g2, b2)
-
-    if CharacterMarkerDB.doubleArrow then
-        marker.tex2:Show()
+function ns.Draw(f, state, scale)
+    local db, p = CharacterMarkerDB, melee.profile
+    local h = db.size * (scale or 1)
+    f:SetSize(h/2, h)
+    f.tex2:ClearAllPoints()
+    f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
+    f.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
+    local tint = melee.Tint(state)
+    local rim = p.border and tint
+    local width = p.width * (scale or 1)
+    local base = db.useCustomColor and db.customColor
+    if not p.border and tint then base = tint end
+    if base then f.tex:SetVertexColor(base.r, base.g, base.b)
+    else f.tex:SetVertexColor(GetClassColor()) end
+    SetOutline(f, f.tex, rim, width)
+    if db.doubleArrow then
+        f.tex2:Show()
+        local second = db.useSecondCustomColor and db.secondCustomColor or base
+        if second then f.tex2:SetVertexColor(second.r, second.g, second.b)
+        else f.tex2:SetVertexColor(GetClassColor()) end
     else
-        marker.tex2:Hide()
+        f.tex2:Hide()
     end
-
-    marker:Hide()
-    
-    -- Actualizar referencia global
-    _G.CharacterMarkerFrame = marker
+    SetOutline(f, f.tex2, db.doubleArrow and rim, width)
 end
 
 local function ResizeMarker()
-    if not marker then CreateMarker() end
-    if not marker then return end
-    local h = CharacterMarkerDB.size or DEFAULT_SIZE
-    marker:SetSize(h / 2, h)
-
-    if marker.tex2 then
-        marker.tex2:ClearAllPoints()
-        marker.tex2:SetPoint("TOP", marker.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
-        marker.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
-        if CharacterMarkerDB.doubleArrow then
-            marker.tex2:Show()
-        else
-            marker.tex2:Hide()
-        end
-    end
+    if marker then ns.Draw(marker, melee.state) end
 end
+ns.Redraw = ResizeMarker
 
 local function Enable()
-    if not marker then CreateMarker() end
+    if not marker then
+        marker = ns.CreateMarker(UIParent, "CharacterMarkerFrame")
+        CharacterMarkerFrame = marker
+        marker:SetFrameStrata("BACKGROUND")
+        marker:SetFrameLevel(1)
+    end
     marker:Show()
-    local r, g, b = GetMarkerColor()
-    -- Ensure values are valid numbers
-    r, g, b = (r or 1), (g or 1), (b or 1)
-    marker.tex:SetVertexColor(r, g, b)
+    melee.Sync()
+    ResizeMarker()
     RepositionMarker()
-    if CharacterMarkerDB.autoOffset then StartZoomTicker() end
+    if CharacterMarkerDB.autoOffset then StartZoomTicker() else StopZoomTicker() end
 end
 
 local function Disable()
     if marker then marker:Hide() end
+    melee.Sync()
     StopZoomTicker()
 end
 
--- Exponer funciones globalmente para el panel de opciones
-local function GlobalEnable()
-    if not marker then CreateMarker() end
-    Enable()
-end
-
-local function GlobalDisable()
-    Disable()
-end
-
-local function GlobalUpdateColor()
-    if marker then
-        local r, g, b = GetMarkerColor()
-        -- Ensure values are valid numbers
-        r, g, b = (r or 1), (g or 1), (b or 1)
-        marker.tex:SetVertexColor(r, g, b)
-
-        if marker.tex2 then
-            local r2, g2, b2 = GetSecondMarkerColor()
-            r2, g2, b2 = (r2 or 1), (g2 or 1), (b2 or 1)
-            marker.tex2:SetVertexColor(r2, g2, b2)
-        end
+function ns.Apply()
+    if CharacterMarkerDB.enabled and (not CharacterMarkerDB.onlyCombat or InCombatLockdown()) then
+        Enable()
+    else
+        Disable()
     end
+    if ns.SyncOptions then ns.SyncOptions() end
 end
 
-local function GlobalRefreshVisuals()
-    ResizeMarker()
-    GlobalUpdateColor()
-    if marker and marker:IsShown() then
-        RepositionMarker()
-    end
+function ns.ResetGeneral()
+    wipe(CharacterMarkerDB)
+    InitializeDB()
 end
 
-_G["CharacterMarkerFrame_Enable"] = GlobalEnable
-_G["CharacterMarkerFrame_Disable"] = GlobalDisable
-_G["CharacterMarkerFrame_ResizeMarker"] = ResizeMarker
-_G["CharacterMarkerFrame_RepositionMarker"] = RepositionMarker
-_G["CharacterMarkerFrame_StartZoomTicker"] = StartZoomTicker
-_G["CharacterMarkerFrame_StopZoomTicker"] = StopZoomTicker
-_G["CharacterMarkerFrame_CalcOffsetFromZoom"] = CalcOffsetFromZoom
-_G["CharacterMarkerFrame_UpdateColor"] = GlobalUpdateColor
-_G["CharacterMarkerFrame_RefreshVisuals"] = GlobalRefreshVisuals
-
--- Events
 local ev = CreateFrame("Frame")
-ev:RegisterEvent("PLAYER_LOGIN")
-ev:RegisterEvent("PLAYER_ENTERING_WORLD")
-ev:RegisterEvent("PLAYER_REGEN_DISABLED")
-ev:RegisterEvent("PLAYER_REGEN_ENABLED")
-ev:RegisterEvent("PLAYER_LOGOUT")
-ev:RegisterEvent("PLAYER_MOUNT_DISPLAY_CHANGED")
+for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED",
+    "PLAYER_REGEN_ENABLED", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_LOGOUT",
+    "PLAYER_SPECIALIZATION_CHANGED"}) do ev:RegisterEvent(event) end
 
-ev:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_LOGIN" then
-        -- Initialize database values on login
-        InitializeDB()
-        -- Update color to current class color
-        GlobalUpdateColor()
-    end
-    
-    if event == "PLAYER_LOGOUT" then
-        -- Clean up when logging out
-        if marker then marker:Hide() end
-        StopZoomTicker()
-    end
-
+ev:SetScript("OnEvent", function(_, event, unit)
+    if event == "PLAYER_LOGOUT" then Disable(); return end
     if event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
-        if CharacterMarkerDB.enabled and marker and marker:IsShown() then
-            RepositionMarker()
-        end
+        if marker and marker:IsShown() then RepositionMarker() end
         return
     end
-
-    if event == "PLAYER_REGEN_DISABLED" then
-        if CharacterMarkerDB.enabled then Enable() end
-
-    elseif event == "PLAYER_REGEN_ENABLED" then
-        if CharacterMarkerDB.onlyCombat then Disable() end
-
-    else
-        C_Timer.After(0.3, function()
-            if not CharacterMarkerDB.enabled then return end
-            if CharacterMarkerDB.onlyCombat and not InCombatLockdown() then
-                Disable()
-            else
-                Enable()
-            end
-        end)
+    if event == "PLAYER_SPECIALIZATION_CHANGED" and unit ~= "player" then return end
+    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" then
+        InitializeDB()
+        melee.Initialize()
     end
+    if melee.profile then ns.Apply() end
 end)
 
 -- Slash commands
@@ -352,7 +243,7 @@ SlashCmdList["CMARKER"] = function(input)
 
     if msg == "on" then
         CharacterMarkerDB.enabled = true
-        if not CharacterMarkerDB.onlyCombat or InCombatLockdown() then Enable() end
+        ns.Apply()
         print("|cFF00FFFF[CMarker]|r Enabled")
 
     elseif msg == "off" then
@@ -362,16 +253,12 @@ SlashCmdList["CMARKER"] = function(input)
 
     elseif msg == "combat" then
         CharacterMarkerDB.onlyCombat = not CharacterMarkerDB.onlyCombat
-        if CharacterMarkerDB.onlyCombat and not InCombatLockdown() then
-            Disable()
-        elseif not CharacterMarkerDB.onlyCombat and CharacterMarkerDB.enabled then
-            Enable()
-        end
+        ns.Apply()
         print("|cFF00FFFF[CMarker]|r Combat only:", CharacterMarkerDB.onlyCombat and "ON" or "OFF")
 
     elseif msg == "auto" then
         CharacterMarkerDB.autoOffset = not CharacterMarkerDB.autoOffset
-        if CharacterMarkerDB.autoOffset then
+        if CharacterMarkerDB.autoOffset and marker and marker:IsShown() then
             StartZoomTicker()
         else
             StopZoomTicker()
@@ -418,22 +305,9 @@ SlashCmdList["CMARKER"] = function(input)
         end
 
     elseif msg == "reset" then
-        CharacterMarkerDB = {
-            enabled = true,
-            size = DEFAULT_SIZE,
-            xOffset = 0,
-            yOffset = 0,
-            mountOffset = 0,
-            onlyCombat = false,
-            autoOffset = true,
-            useCustomColor = false,
-            customColor = { r=1, g=1, b=1 },
-            doubleArrow = false,
-            useSecondCustomColor = false,
-            secondCustomColor = { r=1, g=1, b=1 },
-        }
-        if marker then marker:Hide(); marker = nil end
-        Enable()
+        ns.ResetGeneral()
+        melee.Reset()
+        ns.Apply()
         print("|cFF00FFFF[CMarker]|r Settings reset to defaults")
 
     else
@@ -447,18 +321,9 @@ SlashCmdList["CMARKER"] = function(input)
         print("  /cmarker reset")
     end
 
+    if ns.SyncOptions then ns.SyncOptions() end
     local eb = (SELECTED_CHAT_FRAME and SELECTED_CHAT_FRAME.editBox) or ChatFrame1EditBox
     if eb and eb.IsShown and eb:IsShown() then
         eb:ClearFocus(); eb:SetText(""); eb:Hide()
     end
 end
-
-C_Timer.After(1, function()
-    if CharacterMarkerDB.enabled then
-        if CharacterMarkerDB.onlyCombat and not InCombatLockdown() then
-            Disable()
-        else
-            Enable()
-        end
-    end
-end)
