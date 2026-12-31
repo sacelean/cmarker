@@ -2,7 +2,7 @@
 ## Title: CharPosition
 ## Notes: Arrow at your feet with optional range alerts and a live preview
 ## Author: sacelean
-## Version: 1.8.0
+## Version: 1.8.1
 ## SavedVariables: CharacterMarkerDB
 ## SavedVariablesPerCharacter: CMarkerMeleeDB
 ## IconAtlas: CovenantSanctum-Renown-Arrow-Depressed

@@ -11,6 +11,23 @@ local methods = {}
 for _,k in ipairs({"SetFrameStrata","SetFrameLevel","EnableMouse","SetAllPoints","SetAtlas",
     "SetDesaturated","SetRotation","ClearAllPoints","SetWidth","SetAlpha","SetColorTexture",
     "SetScale","SetValueStep","SetObeyStepOnDrag","SetJustifyH","SetScrollMode"}) do methods[k]=noop end
+function methods:SetRotation(v) self.angle=v end
+function methods:SetTexture(v) self.path=v; self.atlas=nil end
+function methods:SetAtlas(v) self.atlas=v; self.path=nil end
+function methods:SetTexCoord(...) self.coords={...} end
+function methods:GetAtlas() return self.atlas end
+function methods:GetTexture() return self.path end
+function methods:GetRotation() return self.angle end
+function methods:CreateMaskTexture() return CreateFrame("MaskTexture",nil,self) end
+function methods:AddMaskTexture(mask)
+    assert(mask.kind=="MaskTexture" and self.parent==mask.parent and not self.mask)
+    self.mask=mask
+end
+function methods:SetColorTexture(r,g,b,a)
+    self.solid=true
+    self.rgb={r,g,b}
+    self.opacity=a
+end
 function methods:RegisterEvent(e) self.events[e]=true end
 methods.RegisterUnitEvent = methods.RegisterEvent
 function methods:UnregisterEvent(e) self.events[e]=nil end
@@ -95,7 +112,7 @@ C_Timer={NewTicker=function(period,fn)
     timers[period]=fn
     return {Cancel=function() timers[period]=nil end}
 end}
-C_AddOns={GetAddOnMetadata=function() return "1.8.0" end}
+C_AddOns={GetAddOnMetadata=function() return "1.8.1" end}
 SlashCmdList={}
 Settings={RegisterCanvasLayoutCategory=function(p) panel=p end,RegisterAddOnCategory=noop}
 ColorPickerFrame={SetupColorPickerAndShow=function(self,info) self.info=info end,
@@ -151,19 +168,32 @@ Click("Solo borde")
 local rim=m.tex.rim[1]
 color(1,.8,0,rim)
 assert(rim.shown and m.tex2.rim[1].shown)
+local function checkOutline(tex,r,g,b)
+    assert(#tex.rim==8)
+    for _,edge in ipairs(tex.rim) do
+        assert(edge.shown and edge.solid and edge.opacity==1)
+        assert(not edge.atlas and not edge.path, "artwork must never darken the solid outline")
+        assert(edge.mask and edge.mask.atlas==tex.atlas and edge.mask.path==tex.path)
+        assert(edge.mask.angle==tex.angle and edge.angle==tex.angle)
+        color(r,g,b,edge)
+    end
+end
+checkOutline(m.tex,1,.8,0)
+checkOutline(m.tex2,1,.8,0)
 local preview
 for _,f in ipairs(frames) do
     if f.tex and f~=m then preview=f end
 end
 assert(preview)
 Click("Dentro")
-color(.2,.9,.3,preview.tex.rim[1])
+checkOutline(preview.tex,.2,.9,.3)
+checkOutline(preview.tex2,.2,.9,.3)
 Click("Fuera")
-color(1,.1,.1,preview.tex.rim[1])
+checkOutline(preview.tex,1,.1,.1)
 Click("Sin datos")
 assert(not preview.tex.rim[1].shown)
 Click("Sin objetivo")
-color(1,.8,0,preview.tex.rim[1])
+checkOutline(preview.tex,1,.8,0)
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==45 then
         w:SetValue(1)
@@ -270,6 +300,30 @@ menu["Melee automático"]()
 assert(s.item==8149)
 Click("Avisar solo en combate")
 state("off")
+local paused=false
+for _,f in ipairs(frames) do
+    if f.title and f.title:find("Aviso en pausa fuera de combate",1,true) then paused=true end
+end
+assert(paused)
+local testRim=preview.tex.rim[1]
+for _,w in ipairs(widgets) do
+    if w.kind=="Slider" and w.max==5 then
+        for width=1,5 do
+            w:SetValue(width)
+            Click("Sin objetivo")
+            assert(preview.tex.rim[1]==testRim)
+            assert(math.abs(testRim.x-width/math.sqrt(2)) < .001)
+            checkOutline(preview.tex,1,.8,0)
+        end
+    end
+end
+Click("Dentro")
+checkOutline(preview.tex,1,.15,.15)
+Click("Fuera")
+checkOutline(preview.tex,.15,1,.25)
+Click("Sin objetivo")
+checkOutline(preview.tex,1,.8,0)
+assert(not m.tex.rim[1].shown)
 assert(not timers[.2] and m.shown)
 combat=true
 emit("PLAYER_REGEN_DISABLED")
@@ -314,4 +368,4 @@ emit("PLAYER_LOGIN")
 assert(s.profile.enabled and not s.profile.border)
 emit("PLAYER_LOGOUT")
 assert(not next(timers) and not next(watched))
-print("CharPosition 1.8.0 tests passed")
+print("CharPosition 1.8.1 tests passed")
