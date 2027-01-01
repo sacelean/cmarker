@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.1-beta.2 · Combat options beside each switch
+
+- Align both Combat only checkboxes next to the corresponding marker and range switches. Turning a switch off dims its combat option and preserves the selection.
+- Explain account-wide marker settings and per-specialization range alerts below the live status. Keep the explanation visible on the Marker tab when range alerts are off.
+- Separate the live reference and alert state so long spell names fit above the help text.
+
 ### 1.9.1-beta.1 · Separate combat settings for the marker and glow
 
 - On the Marker tab, use the two Combat only checkboxes to control the marker and its range glow. Select only Glow to keep the marker visible in its normal color between fights.

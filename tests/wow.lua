@@ -58,6 +58,7 @@ function methods:SetEnabled(v) self.enabled=v end
 function methods:SetChecked(v) self.checked=v end
 function methods:GetChecked() return self.checked end
 function methods:SetText(v) self.title=v end
+function methods:GetText() return self.title end
 function methods:GetValue() return self.value end
 function methods:SetValue(v) self.value=v; if self.OnValueChanged then self:OnValueChanged(v) end end
 function methods:SetMinMaxValues(a,b) self.min,self.max=a,b end
@@ -97,16 +98,33 @@ function visible(w)
     end
     return true
 end
-function Click(name,kind)
+function Click(name)
     for _,w in ipairs(widgets) do
-        if (not kind or w.kind==kind) and visible(w) and (w.title==name or (w.Text and w.Text.title==name)) then
-            assert(w.enabled,name)
+        if visible(w) and (w==name or w.title==name or (w.Text and w.Text.title==name)) then
+            assert(w.enabled,tostring(name))
             if w.kind=="CheckButton" then w.checked=not w.checked end
             w:OnClick()
             return
         end
     end
-    error(name)
+    error(tostring(name))
+end
+
+-- Identify the two identical combat captions by their associated enable switches.
+function combatBox(row)
+    local toggle,box
+    for _,w in ipairs(widgets) do
+        if w.kind=="CheckButton" and w.Text.title==row then toggle=w end
+    end
+    assert(toggle and visible(toggle),row)
+    for _,w in ipairs(widgets) do
+        if w.kind=="CheckButton" and w.parent==toggle.parent and w.y==toggle.y
+            and w.Text.title==ns.L.COMBAT_ROW then
+            assert(not box and w.x>toggle.x+toggle.w,row)
+            box=w
+        end
+    end
+    return assert(box,row)
 end
 -- A selected preset uses the same native disabled look as the outline selector.
 function CheckPreset(title)

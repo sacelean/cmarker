@@ -37,7 +37,33 @@ for _,locale in ipairs(locales) do
         if locale=="enGB" then assert(text==base,key) end
     end
     for key in pairs(L) do assert(english[key],locale.." extra "..key) end
+    local markerBox=client.combatBox(L.ENABLE_MARKER)
+    local glowBox=client.combatBox(L.ENABLE_RANGE)
+    assert(markerBox.x==glowBox.x and markerBox.y<glowBox.y,locale)
+    local account,perSpec
+    for _,font in ipairs(client.frames) do
+        if font.title==L.MARKER_SCOPE then account=font end
+        if font.title==L.RANGE_SCOPE then perSpec=font end
+    end
+    assert(account and perSpec and account.parent==perSpec.parent,locale)
+    local scope=account.parent
+    assert(client.visible(scope) and scope.y+scope.h<=506 and account.y<perSpec.y,locale)
+    local liveY=scope.y
+    client.Click(L.ENABLE_RANGE)
+    assert(client.visible(scope) and scope.y<liveY and not glowBox.enabled,locale)
+    client.Click(L.ENABLE_RANGE)
+    assert(scope.y==liveY and glowBox.enabled,locale)
     client.loadTest("tests/spellbook.lua")
+    assert(not client.visible(scope),locale)
+    client.Click(L.MARKER)
+    client.Click(glowBox)
+    local paused
+    for _,font in ipairs(client.frames) do
+        if font.title==L.GLOW_PAUSED and client.visible(font) then paused=font end
+    end
+    assert(paused and client.visible(scope) and paused.y+14<=scope.y,locale)
+    client.Click(glowBox)
+    client.Click(L.RANGE)
     assert(client.menu[L.BOSS:format(1)] and client.menu[L.AUTO_DISTANCE])
     assert(client.menu[L.SPELL_RANGE:format("Dolor",0,30)])
     client.Click(L.GOOD)
