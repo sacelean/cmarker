@@ -1,5 +1,29 @@
 # CharPosition changelog
 
+### 1.9.1 · Independent combat settings and slider fixes
+
+- In Settings → AddOns → CharPosition → Marker, each switch now has its own Combat only checkbox. To keep the marker visible between fights and see range colors only in combat, check Combat only next to Enable range alert and leave it unchecked next to Enable marker.
+- Marker settings apply across your account. Range alerts and their combat setting are saved per specialization. Existing settings are preserved, and the new range checkbox starts unchecked.
+- Range checks pause while the marker or its range colors are hidden. You can still simulate distances in the preview outside combat.
+- Fixed missing slider handles, including offsets and rotation set to zero. Border width stays visible but dimmed in Full arrow mode.
+
+### 1.9.1-beta.3 · Visible slider handles
+
+- Position all ten slider handles when opening the settings, including offsets and rotation that start at zero. Saved values stay unchanged.
+- Keep the border width handle visible but dimmed when Full arrow is selected. Switch to Outline to edit it.
+
+### 1.9.1-beta.2 · Combat options beside each switch
+
+- Align both Combat only checkboxes next to the corresponding marker and range switches. Turning a switch off dims its combat option and preserves the selection.
+- Explain account-wide marker settings and per-specialization range alerts below the live status. Keep the explanation visible on the Marker tab when range alerts are off.
+- Separate the live reference and alert state so long spell names fit above the help text.
+
+### 1.9.1-beta.1 · Separate combat settings for the marker and glow
+
+- On the Marker tab, use the two Combat only checkboxes to control the marker and its range glow. Select only Glow to keep the marker visible in its normal color between fights.
+- The marker setting remains account-wide. Glow is saved per specialization and starts unchecked, including on upgrade. Both outlines and full marker colors follow it.
+- Range checks pause while the glow is hidden. You can still simulate distances in the preview outside combat.
+
 ### 1.9.0 · Marker gallery and range alerts
 
 - Open Settings → AddOns → CharPosition → Icons to choose from up to 18 markers, including six new designs for your character's feet. Save favorites, adjust rotation, size and position, and try a marker on your character for 10 seconds outside combat.

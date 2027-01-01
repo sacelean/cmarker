@@ -67,7 +67,7 @@ local function NewProfile(old)
     local preset = casterSpecs[range.specID] and "caster" or "melee"
     local defaults = presets[preset]
     return {
-        enabled = old.enabled == true, preset = preset,
+        enabled = old.enabled == true, preset = preset, glowOnlyCombat = false,
         unit = "target", yards = defaults.yards, border = old.enabled == nil, width = 3,
         inRange = RGB(old.inRange, defaults.inside),
         outOfRange = RGB(old.outOfRange, defaults.outside),
@@ -96,6 +96,8 @@ function ns.InitializeSettings()
     if not profile.preset then
         profile.preset = profile.caster and "caster" or ((profile.yards or 0)>0 and "proximity" or "melee")
     end
+    -- Do not reactivate the obsolete combatOnly preference from 1.8.
+    if profile.glowOnlyCombat == nil then profile.glowOnlyCombat = false end
     profile.caster = nil
     range.profile = profile
 end

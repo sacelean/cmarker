@@ -58,9 +58,21 @@ function methods:SetEnabled(v) self.enabled=v end
 function methods:SetChecked(v) self.checked=v end
 function methods:GetChecked() return self.checked end
 function methods:SetText(v) self.title=v end
+function methods:GetText() return self.title end
+function methods:GetThumbTexture() return self.Thumb end
 function methods:GetValue() return self.value end
-function methods:SetValue(v) self.value=v; if self.OnValueChanged then self:OnValueChanged(v) end end
-function methods:SetMinMaxValues(a,b) self.min,self.max=a,b end
+function methods:SetValue(v)
+    if self.value==v then return end
+    self.value=v
+    self.Thumb.position=(v-self.min)/(self.max-self.min)
+    self.Thumb:Show()
+    if self.OnValueChanged then self:OnValueChanged(v) end
+end
+function methods:SetMinMaxValues(a,b)
+    self.min,self.max=a,b
+    -- A native slider can report zero before its thumb has been positioned.
+    self.value=math.max(a,math.min(0,b))
+end
 function methods:SetupMenu(fn) self.populate=fn end
 function methods:GenerateMenu() self.populate(self,self) end
 function methods:CreateRadio(text,selected,select,v)
@@ -69,7 +81,11 @@ end
 function CreateFrame(kind,name,parent)
     local f=setmetatable({kind=kind,parent=parent,events={},enabled=true},{__index=methods})
     frames[#frames+1]=f
-    if kind=="Slider" then f.Low,f.High,f.Text=CreateFrame(),CreateFrame(),CreateFrame() end
+    if kind=="Slider" then
+        f.Low,f.High,f.Text=CreateFrame(),CreateFrame(),CreateFrame()
+        f.Thumb=f:CreateTexture()
+        f.Thumb:Hide()
+    end
     if kind=="CheckButton" then f.Text=CreateFrame() end
     if kind=="Button" or kind=="CheckButton" or kind=="Slider" then widgets[#widgets+1]=f end
     return f
@@ -99,14 +115,31 @@ function visible(w)
 end
 function Click(name)
     for _,w in ipairs(widgets) do
-        if visible(w) and (w.title==name or (w.Text and w.Text.title==name)) then
-            assert(w.enabled,name)
+        if visible(w) and (w==name or w.title==name or (w.Text and w.Text.title==name)) then
+            assert(w.enabled,tostring(name))
             if w.kind=="CheckButton" then w.checked=not w.checked end
             w:OnClick()
             return
         end
     end
-    error(name)
+    error(tostring(name))
+end
+
+-- Identify the two identical combat captions by their associated enable switches.
+function combatBox(row)
+    local toggle,box
+    for _,w in ipairs(widgets) do
+        if w.kind=="CheckButton" and w.Text.title==row then toggle=w end
+    end
+    assert(toggle and visible(toggle),row)
+    for _,w in ipairs(widgets) do
+        if w.kind=="CheckButton" and w.parent==toggle.parent and w.y==toggle.y
+            and w.Text.title==ns.L.COMBAT_ROW then
+            assert(not box and w.x>toggle.x+toggle.w,row)
+            box=w
+        end
+    end
+    return assert(box,row)
 end
 -- A selected preset uses the same native disabled look as the outline selector.
 function CheckPreset(title)
@@ -183,7 +216,7 @@ ns={}
 for line in io.lines("source/Cmarker.toc") do
     if line:match("%.lua$") then loadTest("source/"..line,"Cmarker",ns) end
 end
-CharacterMarkerDB={onlyCombat=loginOnlyCombat,useCustomColor=true,customColor={r=.1,g=.2,b=.3},doubleArrow=true,
+CharacterMarkerDB=loginSettings or {useCustomColor=true,customColor={r=.1,g=.2,b=.3},doubleArrow=true,
     xOffset=7,yOffset=-3,mountOffset=15,size=51}
 CMarkerMeleeDB={enabled=true,inRange={r=.2,g=.9,b=.3},outOfRange={r=1,g=.1,b=.1}}
 emit("ADDON_LOADED","Cmarker")

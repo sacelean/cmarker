@@ -123,7 +123,7 @@ emit("PLAYER_REGEN_ENABLED")
 state("far")
 assert(timers[.2] and m.shown)
 Click("Marcador")
-Click("Mostrar solo en combate")
+Click(combatBox(ns.L.ENABLE_MARKER))
 state("off")
 assert(not m.shown and not next(timers) and not next(watched))
 local hidden=false
@@ -131,7 +131,7 @@ for _,f in ipairs(frames) do
     if f.title and f.title:find("Marcador oculto fuera de combate",1,true) then hidden=true end
 end
 assert(hidden)
-Click("Mostrar solo en combate")
+Click(combatBox(ns.L.ENABLE_MARKER))
 state("far")
 assert(m.shown and timers[.2])
 Click("Rango")

@@ -66,7 +66,11 @@ ev:SetScript("OnEvent", function(_, event, unit)
         if ns.inCombat then icons.Stop() end
         if not range.profile then return end
         if not CharacterMarkerDB.onlyCombat then
-            ns.SyncOptions()
+            if range.profile.enabled and range.profile.glowOnlyCombat then
+                ns.Apply("range")
+            else
+                ns.SyncOptions()
+            end
             return
         end
     elseif event == "PLAYER_SPECIALIZATION_CHANGED" then

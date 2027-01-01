@@ -22,7 +22,7 @@ local function SpellLabel(entry)
     return L.SPELL_RANGE:format(entry.name,entry.min,entry.max)
 end
 
-local panel, refresh, status
+local panel, refresh, reference, status
 local function Label(parent, x, y, text, font, width)
     local f = parent:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
     f:SetPoint("TOPLEFT", x, -y)
@@ -78,6 +78,12 @@ local function Picker(db, key, enableKey)
     })
 end
 
+local function SetStatusLine(font, text)
+    if font:GetText() == text then return end
+    font:SetText(text)
+    FitText(font,239)
+end
+
 function ns.UpdateStatus()
     if not status or not panel:IsVisible() or not range.profile.enabled then return end
     local p, state = range.profile, range.state
@@ -92,11 +98,12 @@ function ns.UpdateStatus()
     end
     local description = states[state]
     if p.preset=="caster" and state=="near" then description=L.TOO_CLOSE end
-    if state == "off" and p.enabled and CharacterMarkerDB.enabled
-        and CharacterMarkerDB.onlyCombat and not ns.inCombat then
-        description = L.HIDDEN
+    if state == "off" and CharacterMarkerDB.enabled and not ns.inCombat then
+        if CharacterMarkerDB.onlyCombat then description = L.HIDDEN
+        elseif p.glowOnlyCombat then description = L.GLOW_PAUSED end
     end
-    status:SetText(units[p.unit].."  ·  "..method.."\n"..description)
+    SetStatusLine(reference,units[p.unit].."  ·  "..method)
+    SetStatusLine(status,description)
 end
 
 local function Build()
@@ -173,16 +180,33 @@ local function Build()
         slider.Low:SetText("")
         slider.High:SetText("")
         slider.Text:SetText("")
+        -- A fresh slider may report the saved value (usually zero) before its
+        -- thumb is positioned. Force one real change before binding the setter.
+        local initial = get()
+        if slider:GetValue() == initial then
+            slider:SetValue(initial == low and high or low)
+        end
+        slider:SetValue(initial)
         slider:SetScript("OnValueChanged",function(_,v)
             if syncing then return end
             v = math.floor(v+.5)
             if v ~= get() then set(v) end
         end)
+        local enabled
         local function syncSlider()
             local v = get()
             local on = not allowed or allowed()
             if slider:GetValue() ~= v then slider:SetValue(v) end
-            slider:SetEnabled(on)
+            if enabled ~= on then
+                enabled = on
+                slider:SetEnabled(on)
+                -- Keep the saved width visible when Full arrow disables editing.
+                local thumb = slider:GetThumbTexture()
+                if thumb then
+                    thumb:Show()
+                    thumb:SetAlpha(on and 1 or .4)
+                end
+            end
             label:SetText(title.."   |cffffd100"..v.."|r")
             label:SetAlpha(on and 1 or .4)
         end
@@ -263,17 +287,21 @@ local function Build()
     local tab1 = Button(root,14,42,96,L.MARKER,function() OpenTab("marker") end)
     local tab2 = Button(root,113,42,84,L.RANGE,function() OpenTab("range") end)
     local tab3 = Button(root,200,42,87,L.ICONS,function() OpenTab("icons") end)
-    Check(general,14,72,"enabled",L.ENABLE_MARKER,nil,nil,131)
-    FitText(Label(general,178,79,L.ACCOUNT,"GameFontNormalSmall"),110)
-    Check(general,14,99,"enabled",L.ENABLE_RANGE,nil,
-        function() return range.profile end,131)
-    FitText(Label(general,178,106,L.PER_SPEC,"GameFontNormalSmall"),110)
-    Check(general,14,126,"onlyCombat",L.COMBAT_ONLY)
-    Check(general,14,153,"autoOffset",L.AUTO_ZOOM)
-    Value(general,18,190,122,"size",L.SIZE,10,200)
-    Value(general,162,190,122,"mountOffset",L.MOUNT_Y,-200,200)
-    Value(general,18,235,122,"xOffset",L.HORIZONTAL,-200,200)
-    Value(general,162,235,122,"yOffset",L.VERTICAL,-200,200)
+    local function RangeSettings() return range.profile end
+    local function CombatRow(y, title, key, getSettings)
+        Check(general,14,y,"enabled",title,nil,getSettings,123)
+        Check(general,169,y,key,L.COMBAT_ROW,function()
+            local settings = getSettings and getSettings() or CharacterMarkerDB
+            return settings.enabled
+        end,getSettings,91)
+    end
+    CombatRow(72,L.ENABLE_MARKER,"onlyCombat")
+    CombatRow(99,L.ENABLE_RANGE,"glowOnlyCombat",RangeSettings)
+    Check(general,14,136,"autoOffset",L.AUTO_ZOOM)
+    Value(general,18,176,122,"size",L.SIZE,10,200)
+    Value(general,162,176,122,"mountOffset",L.MOUNT_Y,-200,200)
+    Value(general,18,226,122,"xOffset",L.HORIZONTAL,-200,200)
+    Value(general,162,226,122,"yOffset",L.VERTICAL,-200,200)
     Button(general,15,279,272,L.RESET_POSITION,Action(function()
         local db = CharacterMarkerDB
         db.xOffset,db.yOffset,db.mountOffset = 0,0,0
@@ -428,7 +456,23 @@ local function Build()
         near:SetLabel(enabled and L.CLOSE or L.INSIDE)
         safe:SetEnabled(enabled)
     end)
-    status = Label(controls,311,435,"","GameFontHighlightSmall",239)
+    reference = Label(controls,311,430,"","GameFontHighlightSmall")
+    status = Label(controls,311,445,"","GameFontNormalSmall")
+
+    -- Scope remains useful when the simulation and live status are hidden.
+    local scope = CreateFrame("Frame",nil,general)
+    scope:SetSize(239,30)
+    FitText(Label(scope,0,0,L.MARKER_SCOPE,"GameFontHighlightSmall"),239)
+    FitText(Label(scope,0,15,L.RANGE_SCOPE,"GameFontHighlightSmall"),239)
+    local scopeY
+    Bind(function()
+        local y = range.profile.enabled and 466 or 268
+        if scopeY == y then return end
+        scopeY = y
+        scope:ClearAllPoints()
+        scope:SetPoint("TOPLEFT",311,-y)
+    end,general)
+
     drawSimulation = function()
         local p = range.profile
         if p.enabled and not syncing then syncDistance() end

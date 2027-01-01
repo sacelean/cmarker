@@ -1,6 +1,6 @@
 -- PLAYER_REGEN_DISABLED can arrive before InCombatLockdown becomes true.
 local L=ns.L
-Click(L.COMBAT_ONLY)
+Click(combatBox(L.ENABLE_MARKER))
 assert(not m.shown and not next(timers) and not next(watched))
 assert(not InCombatLockdown())
 emit("PLAYER_REGEN_DISABLED")
@@ -35,7 +35,7 @@ emit("PLAYER_REGEN_ENABLED")
 assert(not m.shown and not next(timers))
 
 -- First combat after logging in with the option already saved.
-local client=newClient("esES",true)
+local client=newClient("esES",{onlyCombat=true})
 assert(not client.CharacterMarkerFrame or not client.CharacterMarkerFrame.shown)
 client.emit("PLAYER_REGEN_DISABLED")
 local frame=client.CharacterMarkerFrame
@@ -57,7 +57,7 @@ assert(not next(client.timers) and not next(client.watched))
 local priest=newClient("esES")
 priest.loadTest("tests/spellbook.lua")
 priest.Click(priest.ns.L.MARKER)
-priest.Click(priest.ns.L.COMBAT_ONLY)
+priest.Click(priest.combatBox(priest.ns.L.ENABLE_MARKER))
 assert(not priest.m.shown and not next(priest.timers))
 priest.emit("PLAYER_REGEN_DISABLED")
 assert(priest.m.shown and priest.timers[.2])
