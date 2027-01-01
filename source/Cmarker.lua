@@ -71,39 +71,43 @@ ev:SetScript("OnEvent", function(_, event, unit)
     ns.Apply()
 end)
 
--- Slash commands
+-- Keep command tokens stable for macros in every client language.
+local L = ns.L
+function ns.Message(label,...)
+    print("|cFF00FFFF[CMarker]|r "..label,...)
+end
+
+function ns.ToggleText(value)
+    return value and L.ENABLED or L.DISABLED
+end
+
 SLASH_CMARKER1 = "/cmarker"
 SlashCmdList["CMARKER"] = function(input)
     local msg = (input or ""):match("^%s*(.-)%s*$"):lower()
 
-    if msg == "on" then
-        CharacterMarkerDB.enabled = true
+    if msg == "on" or msg == "off" then
+        CharacterMarkerDB.enabled = msg == "on"
         ns.Apply()
-        print("|cFF00FFFF[CMarker]|r Enabled")
-
-    elseif msg == "off" then
-        CharacterMarkerDB.enabled = false
-        ns.Apply()
-        print("|cFF00FFFF[CMarker]|r Disabled")
+        ns.Message(ns.ToggleText(CharacterMarkerDB.enabled))
 
     elseif msg == "combat" then
         CharacterMarkerDB.onlyCombat = not CharacterMarkerDB.onlyCombat
         ns.Apply()
-        print("|cFF00FFFF[CMarker]|r Combat only:", CharacterMarkerDB.onlyCombat and "ON" or "OFF")
+        ns.Message(L.COMBAT_ONLY,ns.ToggleText(CharacterMarkerDB.onlyCombat))
 
     elseif msg == "auto" then
         CharacterMarkerDB.autoOffset = not CharacterMarkerDB.autoOffset
         ns.Apply("position")
-        print("|cFF00FFFF[CMarker]|r Auto offset:", CharacterMarkerDB.autoOffset and "ON" or "OFF")
+        ns.Message(L.AUTO_OFFSET,ns.ToggleText(CharacterMarkerDB.autoOffset))
 
     elseif msg:match("^size%s+%d+") then
         local n = tonumber(msg:match("%d+"))
         if n and n >= 10 and n <= 200 then
             CharacterMarkerDB.size = n
             ns.Apply("appearance")
-            print("|cFF00FFFF[CMarker]|r Size:", n, "(default: "..ns.DEFAULT_SIZE..")")
+            ns.Message(L.SIZE,n,"("..L.DEFAULT.." "..ns.DEFAULT_SIZE..")")
         else
-            print("|cFF00FFFF[CMarker]|r Size must be between 10 and 200")
+            ns.Message(L.SIZE_ERROR)
         end
 
     elseif msg:match("^offset%s+") then
@@ -111,13 +115,9 @@ SlashCmdList["CMARKER"] = function(input)
         if n then
             CharacterMarkerDB.yOffset = n
             ns.Apply("position")
-            if CharacterMarkerDB.autoOffset then
-                print("|cFF00FFFF[CMarker]|r Offset delta:", n, "(added on top of auto)")
-            else
-                print("|cFF00FFFF[CMarker]|r Offset:", n)
-            end
+            ns.Message(CharacterMarkerDB.autoOffset and L.EXTRA_OFFSET or L.OFFSET,n)
         else
-            print("|cFF00FFFF[CMarker]|r Usage: /cmarker offset -80")
+            ns.Message(L.USAGE,"/cmarker offset -80")
         end
 
     elseif msg == "pos" then
@@ -127,17 +127,17 @@ SlashCmdList["CMARKER"] = function(input)
         ns.ResetGeneral()
         range.Reset()
         ns.Apply()
-        print("|cFF00FFFF[CMarker]|r Settings reset to defaults")
+        ns.Message(L.RESET_DONE)
 
     else
-        print("|cFF00FFFF[CMarker]|r Commands:")
-        print("  /cmarker on / off")
-        print("  /cmarker combat           (toggle combat only mode)")
-        print("  /cmarker auto             (toggle automatic zoom-based offset, on by default)")
-        print("  /cmarker size <10-200>    (default: "..ns.DEFAULT_SIZE..")")
-        print("  /cmarker offset <number>  (manual offset / delta when auto is on)")
-        print("  /cmarker pos              (diagnostics)")
-        print("  /cmarker reset")
+        ns.Message(L.COMMANDS)
+        print("  /cmarker on / off",L.ENABLE_MARKER)
+        print("  /cmarker combat",L.COMBAT_ONLY)
+        print("  /cmarker auto",L.AUTO_ZOOM)
+        print("  /cmarker size <10-200>",L.SIZE,"("..L.DEFAULT.." "..ns.DEFAULT_SIZE..")")
+        print("  /cmarker offset <"..L.NUMBER..">",L.OFFSET_HELP)
+        print("  /cmarker pos",L.DIAGNOSTICS)
+        print("  /cmarker reset",L.RESET_ALL)
     end
 
     local eb = (SELECTED_CHAT_FRAME and SELECTED_CHAT_FRAME.editBox) or ChatFrame1EditBox

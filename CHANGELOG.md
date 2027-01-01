@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.19 · Client languages
+
+- Use the WoW client language for settings, range states, the 18 icon names, addon descriptions, command help and diagnostics.
+- Support English, Spanish, German, French, Italian, Brazilian Portuguese, Russian, Korean, Simplified Chinese and Traditional Chinese. Share Spanish across esES/esMX and English across enUS/enGB. Fall back to English for missing strings.
+- Keep command syntax, icon IDs and saved settings independent of language.
+
 ### 1.9.0-beta.18 · Range toggle on the Marker tab
 
 - Move Enable range alert below Enable marker. Keep it independent for each specialization.

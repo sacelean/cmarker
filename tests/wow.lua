@@ -44,6 +44,10 @@ function methods:SetShown(v) self.shown=v end
 function methods:IsShown() return self.shown end
 methods.IsVisible = methods.IsShown
 function methods:SetSize(w,h) self.w,self.h=w,h end
+function methods:GetWidth() return self.w end
+function methods:GetFontString() return self end
+function methods:SetTextScale(scale) assert(scale>0 and scale<=1); self.textScale=scale end
+function methods:GetUnboundedStringWidth() return #(self.title or "")*6 end
 function methods:GetSize() return self.w or 566,self.h or 506 end
 function methods:SetPoint(point,a,b,x,y)
     if type(a)=="number" then self.x=a; self.y=-b else self.x=x;self.y=y end
@@ -109,7 +113,7 @@ function CheckPreset(title)
     local count,selected=0,0
     for _,button in ipairs(widgets) do
         if button.kind=="Button" and
-            (button.title=="Caster / Healer" or button.title=="Proximidad" or button.title=="Melee") then
+            (button.title==ns.L.CASTER or button.title==ns.L.PROXIMITY or button.title==ns.L.MELEE) then
             assert(button.enabled==(button.title~=title))
             if not button.enabled then selected=selected+1 end
             for _,f in ipairs(frames) do
@@ -118,7 +122,7 @@ function CheckPreset(title)
             count=count+1
         end
     end
-    assert(count==3 and selected==1)
+    assert(count==3 and selected==1,GetLocale().." invalid preset labels")
 end
 class, spec, combat = "WARRIOR",71,false
 units={target="enemy"}
@@ -134,7 +138,7 @@ mounted,zoom = false,20
 function IsMounted() return mounted end
 function GetCameraZoom() return zoom end
 function InCombatLockdown() return combat end
-function GetLocale() return "esES" end
+function GetLocale() return clientLocale or "esES" end
 C_SpecializationInfo = {GetSpecialization=function() return 1 end,
     GetSpecializationInfo=function() return spec,tostring(spec) end}
 C_SpellBook={IsSpellKnown=function(id) return known[id]~=nil end}

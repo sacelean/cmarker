@@ -1,26 +1,25 @@
 local addon, ns = ...
 local range, caster = ns.range, ns.caster
-local spanish = GetLocale() == "esES" or GetLocale() == "esMX"
-local function L(es, en) return spanish and es or en end
+local L = ns.L
 
 local states = {
-    safe=L("Distancia óptima","Optimal distance"),
-    inRangeOnly=L("En alcance · cercanía desconocida","In range · proximity unknown"),
-    near=L("Dentro de rango","In range"), far=L("Fuera de rango","Out of range"),
-    noReference=L("Sin referencia","No reference"),
-    invalid=L("Objetivo no válido","Invalid target"), off=L("Aviso inactivo","Alert inactive")
+    safe=L.OPTIMAL,
+    inRangeOnly=L.UNKNOWN_PROXIMITY,
+    near=L.IN_RANGE, far=L.OUT_OF_RANGE,
+    noReference=L.NO_REFERENCE,
+    invalid=L.INVALID_TARGET, off=L.INACTIVE
 }
-local units = {target=L("Objetivo actual","Current target"), focus=L("Foco","Focus"),
-    bosses=L("Cualquier jefe","Any boss")}
-for i=4,#range.units do units[range.units[i]] = L("Jefe ","Boss ")..(i-3) end
+local units = {target=L.TARGET, focus=L.FOCUS,
+    bosses=L.ANY_BOSS}
+for i=4,#range.units do units[range.units[i]] = L.BOSS:format(i-3) end
 local function Distance(n)
-    if n == 0 then return L("Melee automático","Automatic melee") end
-    return "~"..n.." yd"
+    if n == 0 then return L.AUTO_MELEE end
+    return L.DISTANCE:format(n)
 end
 
 local function SpellLabel(entry)
-    if not entry then return L("Sin habilidad","No spell") end
-    return entry.name.." ("..entry.min.."–"..entry.max.." yd)"
+    if not entry then return L.NO_SPELL end
+    return L.SPELL_RANGE:format(entry.name,entry.min,entry.max)
 end
 
 local panel, refresh, status
@@ -33,11 +32,27 @@ local function Label(parent, x, y, text, font, width)
     return f
 end
 
+-- Fit translated captions to the existing panel without changing marker scale.
+local function FitText(font, width)
+    font:SetTextScale(1)
+    local measured = font:GetUnboundedStringWidth()
+    if measured > width then font:SetTextScale(width / measured) end
+end
+
+local function SetLabel(button, text)
+    if button.cmLabel == text then return end
+    button.cmLabel = text
+    button:SetText(text)
+    local font = button:GetFontString()
+    if font and text ~= "" then FitText(font, button:GetWidth()-12) end
+end
+
 local function Button(parent, x, y, width, title, action)
     local b = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
     b:SetPoint("TOPLEFT", x, -y)
     b:SetSize(width, 24)
-    b:SetText(title)
+    b.SetLabel = SetLabel
+    b:SetLabel(title)
     b:SetScript("OnClick", action)
     return b
 end
@@ -73,13 +88,13 @@ function ns.UpdateStatus()
         method=SpellLabel(ref)
     elseif state ~= "off" then
         if range.spell then method = C_Spell.GetSpellName(range.spell) or method
-        elseif range.item and p.yards == 0 then method = L("Melee estimado","Estimated melee") end
+        elseif range.item and p.yards == 0 then method = L.ESTIMATED_MELEE end
     end
     local description = states[state]
-    if p.preset=="caster" and state=="near" then description=L("Demasiado cerca","Too close") end
+    if p.preset=="caster" and state=="near" then description=L.TOO_CLOSE end
     if state == "off" and p.enabled and CharacterMarkerDB.enabled
         and CharacterMarkerDB.onlyCombat and not InCombatLockdown() then
-        description = L("Marcador oculto fuera de combate","Marker hidden outside combat")
+        description = L.HIDDEN
     end
     status:SetText(units[p.unit].."  ·  "..method.."\n"..description)
 end
@@ -126,7 +141,7 @@ local function Build()
         return function() fn(); ns.Apply(change or "appearance") end
     end
 
-    local function Check(parent, x, y, key, text, allowed, getSettings)
+    local function Check(parent, x, y, key, text, allowed, getSettings, labelWidth)
         local change = getSettings and "range" or changes[key]
         getSettings = getSettings or function() return DB(parent) end
         local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
@@ -136,6 +151,7 @@ local function Build()
         label:ClearAllPoints()
         label:SetPoint("LEFT",box,"RIGHT",3,0)
         label:SetText(text)
+        FitText(label,labelWidth or (239-x-28))
         box:SetScript("OnClick",Action(function() getSettings()[key] = box:GetChecked() == true end,change))
         Bind(function()
             box:SetChecked(getSettings()[key])
@@ -146,7 +162,8 @@ local function Build()
     end
 
     local function Slider(parent, x, y, width, title, low, high, get, set, allowed)
-        local label = Label(parent,x,y,"","GameFontHighlightSmall")
+        local label = Label(parent,x,y,title,"GameFontHighlightSmall")
+        FitText(label,width-34)
         local slider = CreateFrame("Slider",nil,parent,"UISliderTemplateWithLabels")
         slider:SetPoint("TOPLEFT",x,-y-16)
         slider:SetSize(width,16)
@@ -207,7 +224,7 @@ local function Build()
     local function Menu(y, title, key, values, format)
         local titleLabel=Label(alerts,16,y+7,title)
         if key=="yards" then Bind(function()
-            titleLabel:SetText(range.profile.preset=="caster" and L("Cerca","Close") or title)
+            titleLabel:SetText(range.profile.preset=="caster" and L.CLOSE or title)
         end) end
         local menu = CreateFrame("DropdownButton",nil,alerts,"WowStyle1DropdownTemplate")
         menu:SetPoint("TOPLEFT",111,-y)
@@ -222,7 +239,7 @@ local function Build()
             for _,value in ipairs(values) do
                 local label=format(value)
                 if key=="yards" and range.profile.preset=="caster" and value==0 then
-                    label=L("Auto · ~5 yd","Auto · ~5 yd")
+                    label=L.AUTO_DISTANCE
                 end
                 rootMenu:CreateRadio(label,Selected,Select,value)
             end
@@ -236,91 +253,87 @@ local function Build()
         rangeTab,iconTab = tab=="range",tab=="icons"
         if iconTab then
             if not gallery then
-                gallery = ns.BuildGallery(root,preview,Label,Button,Slider,L,refresh)
+                gallery = ns.BuildGallery(root,preview,Label,Button,Slider,refresh)
             else
                 gallery.reload()
             end
         end
         refresh()
     end
-    local tab1 = Button(root,14,42,96,L("Marcador","Marker"),function() OpenTab("marker") end)
-    local tab2 = Button(root,113,42,84,L("Rango","Range"),function() OpenTab("range") end)
-    local tab3 = Button(root,200,42,87,L("Iconos","Icons"),function() OpenTab("icons") end)
-    Check(general,14,72,"enabled",L("Activar marcador","Enable marker"))
-    Label(general,178,79,L("Toda la cuenta","Account-wide"),"GameFontNormalSmall")
-    Check(general,14,99,"enabled",L("Activar aviso de rango","Enable range alert"),nil,
-        function() return range.profile end)
-    Label(general,178,106,L("Por especialización","Per specialization"),"GameFontNormalSmall")
-    Check(general,14,126,"onlyCombat",L("Mostrar solo en combate","Show only in combat"))
-    Check(general,14,153,"autoOffset",L("Ajustar altura según el zoom","Adjust height to zoom"))
-    Value(general,18,190,122,"size",L("Tamaño","Size"),10,200)
-    Value(general,162,190,122,"mountOffset",L("Montura Y","Mount Y"),-200,200)
-    Value(general,18,235,122,"xOffset",L("Horizontal","Horizontal"),-200,200)
-    Value(general,162,235,122,"yOffset",L("Vertical","Vertical"),-200,200)
-    Button(general,15,279,272,L("Restablecer posición","Reset position"),Action(function()
+    local tab1 = Button(root,14,42,96,L.MARKER,function() OpenTab("marker") end)
+    local tab2 = Button(root,113,42,84,L.RANGE,function() OpenTab("range") end)
+    local tab3 = Button(root,200,42,87,L.ICONS,function() OpenTab("icons") end)
+    Check(general,14,72,"enabled",L.ENABLE_MARKER,nil,nil,131)
+    FitText(Label(general,178,79,L.ACCOUNT,"GameFontNormalSmall"),110)
+    Check(general,14,99,"enabled",L.ENABLE_RANGE,nil,
+        function() return range.profile end,131)
+    FitText(Label(general,178,106,L.PER_SPEC,"GameFontNormalSmall"),110)
+    Check(general,14,126,"onlyCombat",L.COMBAT_ONLY)
+    Check(general,14,153,"autoOffset",L.AUTO_ZOOM)
+    Value(general,18,190,122,"size",L.SIZE,10,200)
+    Value(general,162,190,122,"mountOffset",L.MOUNT_Y,-200,200)
+    Value(general,18,235,122,"xOffset",L.HORIZONTAL,-200,200)
+    Value(general,162,235,122,"yOffset",L.VERTICAL,-200,200)
+    Button(general,15,279,272,L.RESET_POSITION,Action(function()
         local db = CharacterMarkerDB
         db.xOffset,db.yOffset,db.mountOffset = 0,0,0
     end,"position"))
-    Check(general,14,313,"useCustomColor",L("Color personalizado","Custom color"))
+    Check(general,14,313,"useCustomColor",L.CUSTOM_COLOR)
     Swatch(general,241,313,"customColor","useCustomColor")
-    Button(general,15,341,272,L("Usar color de clase","Use class color"),Action(function()
+    Button(general,15,341,272,L.CLASS_COLOR,Action(function()
         CharacterMarkerDB.useCustomColor = false
     end))
-    Check(general,14,371,"doubleArrow",L("Doble flecha","Double arrow"))
+    Check(general,14,371,"doubleArrow",L.DOUBLE_ARROW)
     local function Double() return CharacterMarkerDB.doubleArrow end
-    Check(general,14,398,"useSecondCustomColor",L("Segundo color independiente","Independent second color"),Double)
+    Check(general,14,398,"useSecondCustomColor",L.SECOND_COLOR,Double)
     Swatch(general,241,398,"secondCustomColor","useSecondCustomColor",Double)
-    local resetSecond = Button(general,15,426,272,L("Igualar al color principal","Match main color"),Action(function()
+    local resetSecond = Button(general,15,426,272,L.MATCH_COLOR,Action(function()
         local c = CharacterMarkerDB.customColor
         CharacterMarkerDB.secondCustomColor = {r=c.r,g=c.g,b=c.b}
         CharacterMarkerDB.useSecondCustomColor = false
     end))
     Bind(function() resetSecond:SetEnabled(Double()) end)
-    Button(general,15,464,272,L("Restablecer marcador","Reset marker"),Action(ns.ResetGeneral,"visibility"))
+    Button(general,15,464,272,L.RESET_MARKER,Action(ns.ResetGeneral,"visibility"))
 
     local spec = Label(alerts,16,79,"","GameFontNormal",270)
-    Label(alerts,16,105,L("El aviso funciona mientras se vea el marcador. Puedes desactivarlo en Marcador.",
-        "Alerts work while the marker is visible. Turn them off in Marker."),"GameFontHighlightSmall",270)
+    Label(alerts,16,105,L.RANGE_HELP,"GameFontHighlightSmall",270)
     local function PresetButton(key,x,width,title)
         local button=Button(alerts,x,155,width,title,Action(function() range.Preset(key) end,"range"))
         -- Use the same selected state as the outline and full-marker buttons.
         Bind(function() button:SetEnabled(range.profile.preset~=key) end)
     end
-    PresetButton("caster",15,116,"Caster / Healer")
-    PresetButton("proximity",132,83,L("Proximidad","Proximity"))
-    PresetButton("melee",216,71,"Melee")
-    Menu(188,L("Referencia","Reference"),"unit",range.units,function(v) return units[v] end)
-    Menu(219,L("Alcance","Range"),"yards",range.distances,Distance)
-    local border = Button(alerts,15,254,134,L("Solo borde","Outline"),Action(function() range.profile.border=true end))
-    local full = Button(alerts,152,254,135,L("Flecha completa","Full arrow"),Action(function() range.profile.border=false end))
-    Value(alerts,18,287,266,"width",L("Grosor del borde (px)","Outline width (px)"),1,5,function() return range.profile.border end)
+    PresetButton("caster",15,116,L.CASTER)
+    PresetButton("proximity",132,83,L.PROXIMITY)
+    PresetButton("melee",216,71,L.MELEE)
+    Menu(188,L.REFERENCE,"unit",range.units,function(v) return units[v] end)
+    Menu(219,L.THRESHOLD,"yards",range.distances,Distance)
+    local border = Button(alerts,15,254,134,L.BORDER,Action(function() range.profile.border=true end))
+    local full = Button(alerts,152,254,135,L.FULL,Action(function() range.profile.border=false end))
+    Value(alerts,18,287,266,"width",L.WIDTH,1,5,function() return range.profile.border end)
     local function ColorRow(y, title, key, base)
         local text=Label(alerts,16,y+6,title)
         if key=="inRange" then Bind(function()
-            text:SetText(range.profile.preset=="caster" and L("Cerca","Close") or title)
+            text:SetText(range.profile.preset=="caster" and L.CLOSE or title)
         end) end
         Swatch(alerts,105,y,key,nil,function() return not range.profile[base] end)
-        Check(alerts,155,y,base,L("Habitual","Normal"))
+        Check(alerts,155,y,base,L.NORMAL)
     end
-    ColorRow(330,L("Dentro","In range"),"inRange","baseIn")
-    ColorRow(360,L("Fuera","Out of range"),"outOfRange","baseOut")
-    Button(alerts,15,392,272,L("Intercambiar colores","Swap colors"),Action(range.Swap))
+    ColorRow(330,L.INSIDE,"inRange","baseIn")
+    ColorRow(360,L.OUTSIDE,"outOfRange","baseOut")
+    Button(alerts,15,392,272,L.SWAP,Action(range.Swap))
     local hint=Label(alerts,16,424,"","GameFontHighlightSmall",270)
     Bind(function()
         if range.profile.preset=="caster" then
             local limit=caster.Limit(caster.Get("damage"))
-            hint:SetText(L("Enemigos cerca · ~","Enemies close · ~")..limit..
-                L(" yd. Verde a distancia óptima y con aliados en alcance.",
-                  " yd. Green at optimal range and for allies in range."))
+            hint:SetText(L.CASTER_HELP:format(limit))
         else
-            hint:SetText(L("Las yardas son aproximadas. Sin referencia, se mantiene el color habitual sin borde.",
-                "Yards are approximate. With no reference, the marker keeps its normal color without an outline."))
+            hint:SetText(L.RANGE_HINT)
         end
     end,alerts)
-    Button(alerts,15,464,272,L("Restablecer rango","Reset range"),Action(range.Reset,"range"))
+    Button(alerts,15,464,272,L.RESET_RANGE,Action(range.Reset,"range"))
 
     -- Independent simulation. It never writes to the live range state.
-    Label(root,311,15,L("Vista previa","Preview"),"GameFontNormalLarge")
+    FitText(Label(root,311,15,L.PREVIEW,"GameFontNormalLarge"),124)
     local sample = CreateFrame("Frame",nil,root)
     sample:SetPoint("TOPLEFT",311,-43)
     sample:SetSize(239,185)
@@ -349,7 +362,7 @@ local function Build()
     Bind(function()
         preview.playerVisible = not CharacterMarkerDB.hidePreviewPlayer
         model:SetShown(preview.playerVisible)
-        toggle:SetText(preview.playerVisible and L("Solo icono","Icon only") or L("Personaje","Character"))
+        toggle:SetLabel(preview.playerVisible and L.ICON_ONLY or L.CHARACTER)
     end)
     local controls = CreateFrame("Frame",nil,root)
     controls:SetAllPoints(root)
@@ -373,19 +386,18 @@ local function Build()
             drawSimulation()
         end
     end
-    local near=Button(controls,311,260,77,L("Dentro","In range"),Test("near"))
-    local safe=Button(controls,390,260,81,L("Óptima","Good"),Test("safe"))
-    Button(controls,473,260,77,L("Fuera","Far"),Test("far"))
+    local near=Button(controls,311,260,77,L.INSIDE,Test("near"))
+    local safe=Button(controls,390,260,81,L.GOOD,Test("safe"))
+    Button(controls,473,260,77,L.FAR,Test("far"))
     Button(controls,311,288,239,states.noReference,Test("noReference"))
-    syncDistance = Slider(controls,315,323,231,L("Simular distancia (yd)","Simulate distance (yd)"),0,100,
+    syncDistance = Slider(controls,315,323,231,L.SIMULATION,0,100,
         function() return distance end,function(v) distance=v; sim="distance"; drawSimulation() end)
-    local help=Label(controls,311,365,L("La simulación usa 5 yd para melee. En el juego se usa una habilidad cuerpo a cuerpo o, si no la hay, una estimación.",
-        "The preview simulates melee at 5 yd. In game, a melee ability is used when available. Otherwise, range is estimated."),"GameFontHighlightSmall",239)
-    local live=Label(controls,311,411,L("Estado en el juego","Live status"),"GameFontNormal")
+    local help=Label(controls,311,365,L.SIM_HELP,"GameFontHighlightSmall",239)
+    local live=Label(controls,311,411,L.LIVE,"GameFontNormal")
     local selectors=CreateFrame("Frame",nil,controls)
     selectors:SetAllPoints(controls)
     local function SpellMenu(kind,title,y)
-        Label(selectors,311,y+6,title,"GameFontHighlightSmall")
+        FitText(Label(selectors,311,y+6,title,"GameFontHighlightSmall"),55)
         local menu=CreateFrame("DropdownButton",nil,selectors,"WowStyle1DropdownTemplate")
         menu:SetPoint("TOPLEFT",369,-y)
         menu:SetWidth(181)
@@ -396,24 +408,24 @@ local function Build()
                 range.profile[kind]=id~=0 and id or nil
                 ns.Apply("range")
             end
-            rootMenu:CreateRadio("Auto · "..SpellLabel(caster.Auto(kind)),Selected,Select,0)
+            rootMenu:CreateRadio(L.AUTO.." · "..SpellLabel(caster.Auto(kind)),Selected,Select,0)
             for _,entry in ipairs(caster.List(kind)) do
                 rootMenu:CreateRadio(SpellLabel(entry),Selected,Select,entry.id)
             end
             local id=range.profile[kind]
             if id and not caster.Get(kind) then
-                rootMenu:CreateRadio(L("No disponible","Unavailable"),Selected,Select,id)
+                rootMenu:CreateRadio(L.UNAVAILABLE,Selected,Select,id)
             end
         end)
         BindMenu(menu,selectors,kind,true)
     end
-    SpellMenu("damage",L("Enemigo","Enemy"),363)
-    SpellMenu("healing",L("Aliado","Ally"),393)
+    SpellMenu("damage",L.ENEMY,363)
+    SpellMenu("healing",L.ALLY,393)
     Bind(function()
         local enabled=range.profile.preset=="caster"
         help:SetShown(not enabled)
         live:SetShown(not enabled)
-        near:SetText(enabled and L("Cerca","Close") or L("Dentro","In range"))
+        near:SetLabel(enabled and L.CLOSE or L.INSIDE)
         safe:SetEnabled(enabled)
     end)
     status = Label(controls,311,435,"","GameFontHighlightSmall",239)
@@ -429,7 +441,7 @@ local function Build()
             else state="far" end
         elseif state=="safe" and p.preset~="caster" then state="near" end
         local scale = ns.DrawPreview(preview,state,ns.icons.Style(),nil,CharacterMarkerDB.doubleArrow)
-        local label=p.preset=="caster" and state=="near" and L("Demasiado cerca","Too close") or states[state]
+        local label=p.preset=="caster" and state=="near" and L.TOO_CLOSE or states[state]
         caption:SetText(label..(scale<1 and "  ·  "..math.floor(scale*100).."%" or ""))
     end
 
@@ -454,7 +466,7 @@ local function Build()
         tab2:SetEnabled(p.enabled and not rangeTab)
         border:SetEnabled(not p.border)
         full:SetEnabled(p.border)
-        spec:SetText(L("Especialización · ","Specialization · ")..(range.specName or L("Sin especialización","None")))
+        spec:SetText(L.SPECIALIZATION.." · "..(range.specName or L.NO_SPEC))
         for _, fn in ipairs(sync) do fn() end
         if iconTab then
             gallery.draw()

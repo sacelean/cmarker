@@ -52,17 +52,15 @@ function ns.SyncPosition()
 end
 
 function ns.PrintPosition(marker)
-    if marker then
-        print("|cFF00FFFF[CMarker]|r autoOffset:", tostring(CharacterMarkerDB.autoOffset))
-        print("|cFF00FFFF[CMarker]|r current zoom:", GetCameraZoom())
-        print("|cFF00FFFF[CMarker]|r auto offset:", CalcOffsetFromZoom())
-        print("|cFF00FFFF[CMarker]|r manual delta:", CharacterMarkerDB.yOffset or 0)
-        local _, totalY = Coordinates(marker)
-        print("|cFF00FFFF[CMarker]|r total offset:", totalY)
-        print("|cFF00FFFF[CMarker]|r combatOnly:", tostring(CharacterMarkerDB.onlyCombat))
-        local point, _, rpoint, x, y = marker:GetPoint(1)
-        print("|cFF00FFFF[CMarker]|r GetPoint:", tostring(point), tostring(rpoint), "x="..tostring(x), "y="..tostring(y))
-    else
-        print("|cFF00FFFF[CMarker]|r Marker does not exist yet")
-    end
+    local L = ns.L
+    if not marker then ns.Message(L.NO_MARKER); return end
+    ns.Message(L.AUTO_OFFSET,ns.ToggleText(CharacterMarkerDB.autoOffset))
+    ns.Message(L.ZOOM,GetCameraZoom())
+    ns.Message(L.ZOOM_OFFSET,CalcOffsetFromZoom())
+    ns.Message(L.MANUAL_OFFSET,CharacterMarkerDB.yOffset or 0)
+    local _, totalY = Coordinates(marker)
+    ns.Message(L.TOTAL_OFFSET,totalY)
+    ns.Message(L.COMBAT_ONLY,ns.ToggleText(CharacterMarkerDB.onlyCombat))
+    local point, _, rpoint, x, y = marker:GetPoint(1)
+    ns.Message(L.ANCHOR,tostring(point),tostring(rpoint),"x="..tostring(x),"y="..tostring(y))
 end

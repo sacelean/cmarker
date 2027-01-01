@@ -1,24 +1,24 @@
 local _,ns = ...
-local icons = ns.icons
+local icons, L = ns.icons, ns.L
 
 -- Endpoints in fractions of the marker side. The foot anchor is always (0,0).
-icons.AddShape("openSight","Mira abierta","Open reticle",{
+icons.AddShape("openSight", L.ICON_OPEN_SIGHT,{
     {-.45,0,-.20,0}, {.20,0,.45,0}, {0,.45,0,.20}, {0,-.20,0,-.45},
 })
-icons.AddShape("pincers","Pinza lateral","Side pointers",{
+icons.AddShape("pincers", L.ICON_PINCERS,{
     {-.42,.23,-.19,0}, {-.19,0,-.42,-.23},
     {.42,.23,.19,0}, {.19,0,.42,-.23},
 })
-icons.AddShape("corners","Cuatro esquinas","Four corners",{
+icons.AddShape("corners", L.ICON_CORNERS,{
     {-.35,.14,-.35,.35}, {-.35,.35,-.14,.35},
     {.35,.14,.35,.35}, {.35,.35,.14,.35},
     {-.35,-.14,-.35,-.35}, {-.35,-.35,-.14,-.35},
     {.35,-.14,.35,-.35}, {.35,-.35,.14,-.35},
 })
-icons.AddShape("tip","Punta invertida","Downward tip",{
+icons.AddShape("tip", L.ICON_TIP,{
     {-.32,.38,0,0}, {0,0,.32,.38}, {-.32,.38,.32,.38},
 })
-icons.AddShape("base","Base de apoyo","Footing",{
+icons.AddShape("base", L.ICON_BASE,{
     {-.42,0,-.27,-.18}, {-.27,-.18,.27,-.18}, {.27,-.18,.42,0},
     {0,-.18,0,-.06},
 })
@@ -32,7 +32,7 @@ for _,sign in ipairs({1,-1}) do
                          .46*math.cos(b), sign*.25*math.sin(b)}
     end
 end
-icons.AddShape("orbit","Órbita","Orbit",arcs)
+icons.AddShape("orbit", L.ICON_ORBIT,arcs)
 
 function icons.HideStrokes(tex, first)
     if not tex.strokes then return end

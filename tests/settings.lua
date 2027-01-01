@@ -155,7 +155,7 @@ local output,previousPrint={},print
 print=function(k,v) output[k]=v end
 slash("pos")
 print=previousPrint
-assert(output["|cFF00FFFF[CMarker]|r total offset:"]==m.y and m.y==-55)
+assert(output["|cFF00FFFF[CMarker]|r "..ns.L.TOTAL_OFFSET]==m.y and m.y==-55)
 Click("Marcador")
 Click("Restablecer marcador")
 assert(s.profile.unit=="focus" and s.profile.enabled)

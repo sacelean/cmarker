@@ -3,32 +3,32 @@ local _, ns = ...
 local icons = { list = {}, byID = {} }
 ns.icons = icons
 icons.default = { id="original", rotation=0, percent=100 }
-local spanish = GetLocale()=="esES" or GetLocale()=="esMX"
-local function Add(id, es, en, atlas, degrees, strokes)
-    local icon = { id=id, name=spanish and es or en, atlas=atlas,
+local L = ns.L
+local function Add(id, name, atlas, degrees, strokes)
+    local icon = { id=id, name=name, atlas=atlas,
         strokes=strokes, angle=math.rad(degrees or 0) }
     icons.list[#icons.list+1] = icon
     icons.byID[id] = icon
 end
 
-Add("original", "Flecha original", "Original arrow", "CovenantSanctum-Renown-Arrow-Depressed", 270)
-Add("chevron", "Ángulo", "Chevron", "common-dropdown-icon-next", 90)
-Add("double", "Ángulo doble", "Double chevron", "CovenantSanctum-Renown-DoubleArrow", 270)
-Add("tutorial", "Tutorial", "Tutorial", "NPE_ArrowDown", 180)
-Add("forward", "Avance", "Forward", "common-icon-forwardarrow", 90)
-Add("map", "Flecha del mapa", "Map arrow", "UI-WorldMapArrow")
-Add("upgrade", "Mejora", "Upgrade", "bags-greenarrow")
-Add("pin", "Punto de ruta", "Waypoint", "Waypoint-MapPin-Tracked")
-Add("threat", "Peligro", "Threat", "Ping_Marker_Icon_Threat")
-Add("ring", "Anillo", "Ring", "Artifacts-PerkRing-Final")
-Add("sight", "Mira", "Crosshair", "cursor_crosshairs_48")
-Add("plus", "Cruz", "Plus", "common-icon-redx", 45)
-function icons.AddShape(id, es, en, strokes)
-    Add(id, es, en, nil, 0, strokes)
+Add("original", L.ICON_ORIGINAL, "CovenantSanctum-Renown-Arrow-Depressed", 270)
+Add("chevron", L.ICON_CHEVRON, "common-dropdown-icon-next", 90)
+Add("double", L.ICON_DOUBLE, "CovenantSanctum-Renown-DoubleArrow", 270)
+Add("tutorial", L.ICON_TUTORIAL, "NPE_ArrowDown", 180)
+Add("forward", L.ICON_FORWARD, "common-icon-forwardarrow", 90)
+Add("map", L.ICON_MAP, "UI-WorldMapArrow")
+Add("upgrade", L.ICON_UPGRADE, "bags-greenarrow")
+Add("pin", L.ICON_PIN, "Waypoint-MapPin-Tracked")
+Add("threat", L.ICON_THREAT, "Ping_Marker_Icon_Threat")
+Add("ring", L.ICON_RING, "Artifacts-PerkRing-Final")
+Add("sight", L.ICON_SIGHT, "cursor_crosshairs_48")
+Add("plus", L.ICON_PLUS, "common-icon-redx", 45)
+function icons.AddShape(id, name, strokes)
+    Add(id, name, nil, 0, strokes)
 end
 
 function icons.Source(icon)
-    return icon.atlas or icon.texture or (spanish and "CharPosition · Diseño propio" or "CharPosition · Custom design")
+    return icon.atlas or icon.texture or ("CharPosition · "..L.CUSTOM_DESIGN)
 end
 
 -- Keep scale, rotation and unrelated favorites when upgrading from the first gallery.
