@@ -1,5 +1,15 @@
 # CharPosition changelog
 
+### 1.9.0 · Marker gallery and range alerts
+
+- Open Settings → AddOns → CharPosition → Icons to choose from up to 18 markers, including six new designs for your character's feet. Save favorites, adjust rotation, size and position, and try a marker on your character for 10 seconds outside combat.
+- Preview your character or the icon alone. Use the distance slider to compare a colored outline with a full marker tint.
+- Enable range alerts on the Marker tab. Each specialization remembers its own settings. New profiles start with alerts off and select Melee or Caster / Healer based on specialization. Proximity is available for custom distances.
+- Caster / Healer uses your spellbook or a spell you choose. By default, orange means too close to an enemy, green means optimal range or an ally within healing range, and red means out of range. Automatic proximity starts around 5 yards. Distance estimates can vary with target size and spell requirements.
+- Your normal marker stays visible without a glow when there is no target or range cannot be confirmed. Range checks stop while the marker is hidden.
+- Show only in combat now controls the entire marker. The previous separate combat-only alert setting is ignored. The marker appears as combat starts, even during an icon trial.
+- Keep existing marker settings and specialization profiles. The settings panel now follows the WoW client language across 12 locales.
+
 ### 1.9.0-beta.20 · Combat-only visibility
 
 - Show the marker immediately on entering combat, even if the combat lockdown flag has not changed yet. Hide it on leaving combat when combat-only mode is enabled.
