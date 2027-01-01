@@ -35,7 +35,7 @@ emit("PLAYER_REGEN_ENABLED")
 assert(not m.shown and not next(timers))
 
 -- First combat after logging in with the option already saved.
-local client=newClient("esES",true)
+local client=newClient("esES",{onlyCombat=true})
 assert(not client.CharacterMarkerFrame or not client.CharacterMarkerFrame.shown)
 client.emit("PLAYER_REGEN_DISABLED")
 local frame=client.CharacterMarkerFrame

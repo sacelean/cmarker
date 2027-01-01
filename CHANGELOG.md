@@ -1,5 +1,10 @@
 # CharPosition changelog
 
+### 1.9.1-beta.3 · Visible slider handles
+
+- Position all ten slider handles when opening the settings, including offsets and rotation that start at zero. Saved values stay unchanged.
+- Keep the border width handle visible but dimmed when Full arrow is selected. Switch to Outline to edit it.
+
 ### 1.9.1-beta.2 · Combat options beside each switch
 
 - Align both Combat only checkboxes next to the corresponding marker and range switches. Turning a switch off dims its combat option and preserves the selection.

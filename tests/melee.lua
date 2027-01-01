@@ -1,7 +1,7 @@
 -- Lua 5.1. Run all suites or one by name, e.g. lua tests/melee.lua position.
-local suites = {"range","combat","glow","toggle","specializations","settings","gallery","position","caster","performance","locales"}
-local function newClient(locale,onlyCombat)
-    local env=setmetatable({clientLocale=locale,loginOnlyCombat=onlyCombat}, {__index=_G})
+local suites = {"range","combat","glow","sliders","toggle","specializations","settings","gallery","position","caster","performance","locales"}
+local function newClient(locale,settings)
+    local env=setmetatable({clientLocale=locale,loginSettings=settings}, {__index=_G})
     env._G=env
     function env.loadTest(path,...)
         local chunk=assert(loadfile(path))

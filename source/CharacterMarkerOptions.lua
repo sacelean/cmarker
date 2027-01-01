@@ -180,16 +180,33 @@ local function Build()
         slider.Low:SetText("")
         slider.High:SetText("")
         slider.Text:SetText("")
+        -- A fresh slider may report the saved value (usually zero) before its
+        -- thumb is positioned. Force one real change before binding the setter.
+        local initial = get()
+        if slider:GetValue() == initial then
+            slider:SetValue(initial == low and high or low)
+        end
+        slider:SetValue(initial)
         slider:SetScript("OnValueChanged",function(_,v)
             if syncing then return end
             v = math.floor(v+.5)
             if v ~= get() then set(v) end
         end)
+        local enabled
         local function syncSlider()
             local v = get()
             local on = not allowed or allowed()
             if slider:GetValue() ~= v then slider:SetValue(v) end
-            slider:SetEnabled(on)
+            if enabled ~= on then
+                enabled = on
+                slider:SetEnabled(on)
+                -- Keep the saved width visible when Full arrow disables editing.
+                local thumb = slider:GetThumbTexture()
+                if thumb then
+                    thumb:Show()
+                    thumb:SetAlpha(on and 1 or .4)
+                end
+            end
             label:SetText(title.."   |cffffd100"..v.."|r")
             label:SetAlpha(on and 1 or .4)
         end

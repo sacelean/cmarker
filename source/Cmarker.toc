@@ -12,7 +12,7 @@
 ## Notes-zhTW: 標記圖庫、距離提醒與即時預覽
 ## Notes-esMX: Galería de marcadores, avisos de rango y vista previa en tiempo real
 ## Author: sacelean
-## Version: 1.9.1-beta.2
+## Version: 1.9.1-beta.3
 ## SavedVariables: CharacterMarkerDB
 ## SavedVariablesPerCharacter: CMarkerMeleeDB
 ## IconAtlas: CovenantSanctum-Renown-Arrow-Depressed
