@@ -158,9 +158,10 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, refresh)
         local changed=draft.id~=saved.id or draft.rotation~=saved.rotation or draft.percent~=saved.percent
             or draft.x~=saved.x or draft.y~=saved.y
         apply:SetEnabled(changed or icons.Testing())
-        trial:SetEnabled(not InCombatLockdown())
+        local canTry = icons.CanTry()
+        trial:SetEnabled(canTry)
         trial:SetLabel(icons.Testing() and L.STOP_TEST or L.TRIAL)
-        info:SetText(InCombatLockdown() and L.OUT_OF_COMBAT
+        info:SetText(not canTry and L.OUT_OF_COMBAT
             or L.SAVED.." · "..icons.Get(saved.id).name)
         local size=CharacterMarkerDB.size*draft.percent/100
         local scale=ns.DrawPreview(preview,"off",draft,mode,double)

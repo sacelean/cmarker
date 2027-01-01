@@ -40,7 +40,7 @@ function ns.Apply(change)
         if change == "icon" then ns.SyncPosition() end
     elseif change == "range" then
         SyncRange()
-    elseif CharacterMarkerDB.enabled and (not CharacterMarkerDB.onlyCombat or InCombatLockdown()) then
+    elseif CharacterMarkerDB.enabled and (not CharacterMarkerDB.onlyCombat or ns.inCombat) then
         Enable()
     else
         Disable()
@@ -50,23 +50,32 @@ end
 
 local ev = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED",
-    "PLAYER_REGEN_ENABLED", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_LOGOUT",
+    "PLAYER_REGEN_ENABLED", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_LOGOUT", "PLAYER_LEAVING_WORLD",
     "PLAYER_SPECIALIZATION_CHANGED"}) do ev:RegisterEvent(event) end
 
 ev:SetScript("OnEvent", function(_, event, unit)
     if event == "PLAYER_LOGOUT" then icons.Stop(); Disable(); return end
+    if event == "PLAYER_LEAVING_WORLD" then icons.Stop(); return end
     if event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
         if range.profile then ns.SyncPosition() end
         return
     end
-    if event == "PLAYER_SPECIALIZATION_CHANGED" and unit ~= "player" then return end
-    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" then
+    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+        -- Lockdown can still be false during PLAYER_REGEN_DISABLED.
+        ns.inCombat = event == "PLAYER_REGEN_DISABLED"
+        if ns.inCombat then icons.Stop() end
+        if not range.profile then return end
+        if not CharacterMarkerDB.onlyCombat then
+            ns.SyncOptions()
+            return
+        end
+    elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
+        if unit ~= "player" then return end
         ns.InitializeSettings()
-    end
-    if not range.profile then return end
-    if (event=="PLAYER_REGEN_DISABLED" or event=="PLAYER_REGEN_ENABLED") and not CharacterMarkerDB.onlyCombat then
-        ns.SyncOptions()
-        return
+    elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
+        -- Login and world entry can occur in the middle of a fight.
+        ns.inCombat = InCombatLockdown()
+        ns.InitializeSettings()
     end
     ns.Apply()
 end)

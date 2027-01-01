@@ -183,7 +183,7 @@ ns={}
 for line in io.lines("source/Cmarker.toc") do
     if line:match("%.lua$") then loadTest("source/"..line,"Cmarker",ns) end
 end
-CharacterMarkerDB={useCustomColor=true,customColor={r=.1,g=.2,b=.3},doubleArrow=true,
+CharacterMarkerDB={onlyCombat=loginOnlyCombat,useCustomColor=true,customColor={r=.1,g=.2,b=.3},doubleArrow=true,
     xOffset=7,yOffset=-3,mountOffset=15,size=51}
 CMarkerMeleeDB={enabled=true,inRange={r=.2,g=.9,b=.3},outOfRange={r=1,g=.1,b=.1}}
 emit("ADDON_LOADED","Cmarker")

@@ -93,7 +93,7 @@ function ns.UpdateStatus()
     local description = states[state]
     if p.preset=="caster" and state=="near" then description=L.TOO_CLOSE end
     if state == "off" and p.enabled and CharacterMarkerDB.enabled
-        and CharacterMarkerDB.onlyCombat and not InCombatLockdown() then
+        and CharacterMarkerDB.onlyCombat and not ns.inCombat then
         description = L.HIDDEN
     end
     status:SetText(units[p.unit].."  ·  "..method.."\n"..description)

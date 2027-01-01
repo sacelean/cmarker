@@ -154,13 +154,12 @@ function icons.Stop()
     end
 end
 
-local guard = CreateFrame("Frame")
-guard:RegisterEvent("PLAYER_REGEN_DISABLED")
-guard:RegisterEvent("PLAYER_LEAVING_WORLD")
-guard:SetScript("OnEvent", icons.Stop)
+function icons.CanTry()
+    return not ns.inCombat and not InCombatLockdown()
+end
 
 function icons.Try(style,mode,double)
-    if InCombatLockdown() then return end
+    if not icons.CanTry() then return end
     if expiry then
         ns.Draw(trial, "off", 1, style, mode, double)
         ns.Position(trial)

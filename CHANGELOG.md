@@ -1,5 +1,10 @@
 # CharPosition changelog
 
+### 1.9.0-beta.20 · Combat-only visibility
+
+- Show the marker immediately on entering combat, even if the combat lockdown flag has not changed yet. Hide it on leaving combat when combat-only mode is enabled.
+- Restore the live marker when combat interrupts an icon trial. Keep the range alert optional and preserve all saved settings.
+
 ### 1.9.0-beta.19 · Client languages
 
 - Use the WoW client language for settings, range states, the 18 icon names, addon descriptions, command help and diagnostics.
