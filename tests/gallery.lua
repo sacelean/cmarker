@@ -1,4 +1,5 @@
 fresh()
+Click("Activar aviso de rango")
 Click("Rango")
 Click("Proximidad")
 Click("Melee")

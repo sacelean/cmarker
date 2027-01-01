@@ -111,10 +111,14 @@ local savedColor=legacy.outOfRange
 emit("PLAYER_SPECIALIZATION_CHANGED","player")
 CheckPreset("Proximidad")
 assert(legacy.outOfRange==savedColor and legacy.yards==20 and not legacy.enabled)
+Click("Activar aviso de rango")
+Click("Rango")
 Click("Restablecer rango")
 CheckPreset("Caster / Healer")
 -- Discipline priest, current training dummy, automatic melee and full marker.
 assert(not combat and s.profile.combatOnly==nil)
+Click("Activar aviso de rango")
+Click("Rango")
 Click("Proximidad")
 Click("Melee")
 s.profile.combatOnly=true
@@ -177,6 +181,7 @@ combat=false
 emit("PLAYER_REGEN_ENABLED")
 state("near")
 C_Item.IsItemInRange=previousItemCheck
+Click("Marcador")
 Click("Activar aviso de rango")
 state("off")
 assert(m.shown and not timers[.2])
@@ -195,6 +200,7 @@ for token,id in pairs({DEATHKNIGHT=47541,DEMONHUNTER=185123,DRUID=5176,EVOKER=36
     emit("SPELLS_CHANGED")
     assert(s.reference.max==38)
 end
+Click("Rango")
 -- Per-specialization palettes survive a round trip and a reload.
 s.profile.inRange={r=.13,g=.51,b=.92}
 s.profile.baseOut=true

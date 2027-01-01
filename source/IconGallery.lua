@@ -147,7 +147,14 @@ function ns.BuildGallery(root, preview, Label, Button, Slider, L, refresh)
         name:SetText(icon.name)
         asset:SetText(icons.Source(icon))
         favorite:SetText(fav[draft.id] and L("Quitar favorito","Unfavorite") or L("Marcar favorito","Favorite"))
-        for key,b in pairs(modes) do b:SetEnabled(key~=mode) end
+        local alerts = ns.range.profile.enabled
+        if not alerts and icons.Border(mode) then
+            mode = "normal"
+            icons.Stop()
+        end
+        for key,b in pairs(modes) do
+            b:SetEnabled(key~=mode and (alerts or not icons.Border(key)))
+        end
         pair:SetText(double and L("Probar uno solo","Try single marker") or L("Probar doble","Try double marker"))
         local saved=icons.Style()
         local changed=draft.id~=saved.id or draft.rotation~=saved.rotation or draft.percent~=saved.percent

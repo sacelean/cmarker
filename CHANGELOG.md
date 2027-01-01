@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.18 · Range toggle on the Marker tab
+
+- Move Enable range alert below Enable marker. Keep it independent for each specialization.
+- Disable the Range tab, hide the simulator and block gallery outline tests when range alerts are off. Show the normal marker without any range tint.
+- Restore the range controls and a 4 yd preview when alerts are enabled. Keep the saved colors and range settings.
+
 ### 1.9.0-beta.17 · Range defaults by specialization
 
 - Start new and reset profiles in Caster / Healer for ranged damage and healing specializations, or Melee for tanks and melee damage. Keep saved profiles and manual choices on specialization changes.

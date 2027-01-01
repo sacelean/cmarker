@@ -64,7 +64,7 @@ local function Picker(db, key, enableKey)
 end
 
 function ns.UpdateStatus()
-    if not status or not panel:IsVisible() then return end
+    if not status or not panel:IsVisible() or not range.profile.enabled then return end
     local p, state = range.profile, range.state
     local method = Distance(p.yards)
     if p.preset=="caster" then
@@ -126,7 +126,9 @@ local function Build()
         return function() fn(); ns.Apply(change or "appearance") end
     end
 
-    local function Check(parent, x, y, key, text, allowed)
+    local function Check(parent, x, y, key, text, allowed, getSettings)
+        local change = getSettings and "range" or changes[key]
+        getSettings = getSettings or function() return DB(parent) end
         local box = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
         box:SetSize(25,25)
         box:SetPoint("TOPLEFT",x,-y)
@@ -134,9 +136,9 @@ local function Build()
         label:ClearAllPoints()
         label:SetPoint("LEFT",box,"RIGHT",3,0)
         label:SetText(text)
-        box:SetScript("OnClick",Action(function() DB(parent)[key] = box:GetChecked() == true end,changes[key]))
+        box:SetScript("OnClick",Action(function() getSettings()[key] = box:GetChecked() == true end,change))
         Bind(function()
-            box:SetChecked(DB(parent)[key])
+            box:SetChecked(getSettings()[key])
             local on = not allowed or allowed()
             box:SetEnabled(on)
             label:SetAlpha(on and 1 or .4)
@@ -244,8 +246,11 @@ local function Build()
     local tab1 = Button(root,14,42,96,L("Marcador","Marker"),function() OpenTab("marker") end)
     local tab2 = Button(root,113,42,84,L("Rango","Range"),function() OpenTab("range") end)
     local tab3 = Button(root,200,42,87,L("Iconos","Icons"),function() OpenTab("icons") end)
-    Label(general,16,79,L("Toda la cuenta","Account-wide"),"GameFontNormal")
-    Check(general,14,99,"enabled",L("Activar marcador","Enable marker"))
+    Check(general,14,72,"enabled",L("Activar marcador","Enable marker"))
+    Label(general,178,79,L("Toda la cuenta","Account-wide"),"GameFontNormalSmall")
+    Check(general,14,99,"enabled",L("Activar aviso de rango","Enable range alert"),nil,
+        function() return range.profile end)
+    Label(general,178,106,L("Por especialización","Per specialization"),"GameFontNormalSmall")
     Check(general,14,126,"onlyCombat",L("Mostrar solo en combate","Show only in combat"))
     Check(general,14,153,"autoOffset",L("Ajustar altura según el zoom","Adjust height to zoom"))
     Value(general,18,190,122,"size",L("Tamaño","Size"),10,200)
@@ -274,9 +279,8 @@ local function Build()
     Button(general,15,464,272,L("Restablecer marcador","Reset marker"),Action(ns.ResetGeneral,"visibility"))
 
     local spec = Label(alerts,16,79,"","GameFontNormal",270)
-    Check(alerts,14,99,"enabled",L("Activar aviso de rango","Enable range alert"))
-    Label(alerts,16,130,L("El aviso funciona mientras se vea el marcador.",
-        "Alerts work whenever the marker is visible."),"GameFontHighlightSmall",270)
+    Label(alerts,16,105,L("El aviso funciona mientras se vea el marcador. Puedes desactivarlo en Marcador.",
+        "Alerts work while the marker is visible. Turn them off in Marker."),"GameFontHighlightSmall",270)
     local function PresetButton(key,x,width,title)
         local button=Button(alerts,x,155,width,title,Action(function() range.Preset(key) end,"range"))
         -- Use the same selected state as the outline and full-marker buttons.
@@ -312,7 +316,7 @@ local function Build()
             hint:SetText(L("Las yardas son aproximadas. Sin referencia, se mantiene el color habitual sin borde.",
                 "Yards are approximate. With no reference, the marker keeps its normal color without an outline."))
         end
-    end)
+    end,alerts)
     Button(alerts,15,464,272,L("Restablecer rango","Reset range"),Action(range.Reset,"range"))
 
     -- Independent simulation. It never writes to the live range state.
@@ -349,8 +353,8 @@ local function Build()
     end)
     local controls = CreateFrame("Frame",nil,root)
     controls:SetAllPoints(root)
-    local caption = Label(controls,311,237,"","GameFontNormal",239)
-    local sim, distance = "noReference", 4
+    local caption = Label(root,311,237,"","GameFontNormal",239)
+    local sim, distance = "distance", 4
     local syncDistance
     local function Limits()
         local p=range.profile
@@ -415,34 +419,39 @@ local function Build()
     status = Label(controls,311,435,"","GameFontHighlightSmall",239)
     drawSimulation = function()
         local p = range.profile
-        if not syncing then syncDistance() end
-        local state = sim
-        if sim == "distance" then
+        if p.enabled and not syncing then syncDistance() end
+        local state = p.enabled and sim or "off"
+        if state == "distance" then
             local close,maximum=Limits()
             if distance<=close then state="near"
             elseif p.preset=="caster" and not caster.Get("damage") then state="noReference"
             elseif distance<=maximum then state="safe"
             else state="far" end
         elseif state=="safe" and p.preset~="caster" then state="near" end
-        if not p.enabled and not rangeTab then state = "off" end
         local scale = ns.DrawPreview(preview,state,ns.icons.Style(),nil,CharacterMarkerDB.doubleArrow)
-        local example = not p.enabled and rangeTab and L(" (prueba)"," (test)") or ""
         local label=p.preset=="caster" and state=="near" and L("Demasiado cerca","Too close") or states[state]
-        caption:SetText(label..example..(scale<1 and "  ·  "..math.floor(scale*100).."%" or ""))
+        caption:SetText(label..(scale<1 and "  ·  "..math.floor(scale*100).."%" or ""))
     end
 
     refresh = function()
         if syncing or not range.profile then return end
         syncing = true
         local p = range.profile
+        -- Reset or a spec change can disable alerts while Range is open.
+        if not p.enabled then
+            rangeTab = false
+            sim, distance = "distance", 4
+        end
+        local showRange = p.enabled and not iconTab
         general:SetShown(not rangeTab and not iconTab)
-        controls:SetShown(not iconTab)
-        selectors:SetShown(not iconTab and p.preset=="caster")
+        caption:SetShown(not iconTab)
+        controls:SetShown(showRange)
+        selectors:SetShown(showRange and p.preset=="caster")
         if gallery then gallery.frame:SetShown(iconTab) end
         alerts:SetShown(rangeTab)
         tab1:SetEnabled(rangeTab or iconTab)
         tab3:SetEnabled(not iconTab)
-        tab2:SetEnabled(not rangeTab)
+        tab2:SetEnabled(p.enabled and not rangeTab)
         border:SetEnabled(not p.border)
         full:SetEnabled(p.border)
         spec:SetText(L("Especialización · ","Specialization · ")..(range.specName or L("Sin especialización","None")))

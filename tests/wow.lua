@@ -86,9 +86,16 @@ function methods:SetEndPoint(anchor,tex,x,y)
 end
 function methods:CreateTexture() return CreateFrame("Texture",nil,self) end
 function methods:CreateFontString() return CreateFrame("Font",nil,self) end
+function visible(w)
+    while w do
+        if w.shown==false then return false end
+        w=w.parent
+    end
+    return true
+end
 function Click(name)
     for _,w in ipairs(widgets) do
-        if w.title==name or (w.Text and w.Text.title==name) then
+        if visible(w) and (w.title==name or (w.Text and w.Text.title==name)) then
             assert(w.enabled,name)
             if w.kind=="CheckButton" then w.checked=not w.checked end
             w:OnClick()

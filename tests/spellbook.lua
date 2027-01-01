@@ -26,12 +26,12 @@ function C_Spell.IsSpellInRange(id,u)
     return spells[id]
 end
 fresh()
-Click("Rango")
 target("enemy")
 items.target,spells[585],spells[2061]=true,true,false
 CheckPreset("Caster / Healer")
 assert(not s.profile.enabled and s.profile.yards==0)
 Click("Activar aviso de rango")
+Click("Rango")
 assert(s.item==8149 and ns.caster.Limit(s.reference)==5)
 CheckPreset("Caster / Healer")
 assert(s.profile.preset=="caster" and #ns.caster.List("damage")==3 and s.reference.id==585)
