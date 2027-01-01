@@ -92,9 +92,9 @@ function ns.UpdateStatus()
     end
     local description = states[state]
     if p.preset=="caster" and state=="near" then description=L.TOO_CLOSE end
-    if state == "off" and p.enabled and CharacterMarkerDB.enabled
-        and CharacterMarkerDB.onlyCombat and not ns.inCombat then
-        description = L.HIDDEN
+    if state == "off" and CharacterMarkerDB.enabled and not ns.inCombat then
+        if CharacterMarkerDB.onlyCombat then description = L.HIDDEN
+        elseif p.glowOnlyCombat then description = L.GLOW_PAUSED end
     end
     status:SetText(units[p.unit].."  ·  "..method.."\n"..description)
 end
@@ -265,10 +265,13 @@ local function Build()
     local tab3 = Button(root,200,42,87,L.ICONS,function() OpenTab("icons") end)
     Check(general,14,72,"enabled",L.ENABLE_MARKER,nil,nil,131)
     FitText(Label(general,178,79,L.ACCOUNT,"GameFontNormalSmall"),110)
-    Check(general,14,99,"enabled",L.ENABLE_RANGE,nil,
-        function() return range.profile end,131)
+    local function RangeSettings() return range.profile end
+    Check(general,14,99,"enabled",L.ENABLE_RANGE,nil,RangeSettings,131)
     FitText(Label(general,178,106,L.PER_SPEC,"GameFontNormalSmall"),110)
-    Check(general,14,126,"onlyCombat",L.COMBAT_ONLY)
+    FitText(Label(general,17,133,L.COMBAT_ROW,"GameFontHighlightSmall"),94)
+    Check(general,114,126,"onlyCombat",L.MARKER,nil,nil,65)
+    Check(general,210,126,"glowOnlyCombat",L.GLOW,
+        function() return range.profile.enabled end,RangeSettings,50)
     Check(general,14,153,"autoOffset",L.AUTO_ZOOM)
     Value(general,18,190,122,"size",L.SIZE,10,200)
     Value(general,162,190,122,"mountOffset",L.MOUNT_Y,-200,200)

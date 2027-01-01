@@ -244,8 +244,9 @@ end)
 function range.Sync()
     local p = range.profile
     if not p then return end
-    -- Marker visibility already accounts for the general combat-only option.
-    local enabled = p.enabled and CharacterMarkerFrame and CharacterMarkerFrame:IsShown()
+    -- Pause both the tint and its range checks while the glow is hidden.
+    local enabled = p.enabled and (not p.glowOnlyCombat or ns.inCombat)
+        and CharacterMarkerFrame and CharacterMarkerFrame:IsShown()
     if active ~= enabled or range.unit ~= p.unit then
         frame:UnregisterAllEvents()
         active, range.unit = enabled, p.unit

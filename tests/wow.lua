@@ -97,9 +97,9 @@ function visible(w)
     end
     return true
 end
-function Click(name)
+function Click(name,kind)
     for _,w in ipairs(widgets) do
-        if visible(w) and (w.title==name or (w.Text and w.Text.title==name)) then
+        if (not kind or w.kind==kind) and visible(w) and (w.title==name or (w.Text and w.Text.title==name)) then
             assert(w.enabled,name)
             if w.kind=="CheckButton" then w.checked=not w.checked end
             w:OnClick()

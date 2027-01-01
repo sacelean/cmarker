@@ -1,6 +1,6 @@
 -- PLAYER_REGEN_DISABLED can arrive before InCombatLockdown becomes true.
 local L=ns.L
-Click(L.COMBAT_ONLY)
+Click(L.MARKER,"CheckButton")
 assert(not m.shown and not next(timers) and not next(watched))
 assert(not InCombatLockdown())
 emit("PLAYER_REGEN_DISABLED")
@@ -57,7 +57,7 @@ assert(not next(client.timers) and not next(client.watched))
 local priest=newClient("esES")
 priest.loadTest("tests/spellbook.lua")
 priest.Click(priest.ns.L.MARKER)
-priest.Click(priest.ns.L.COMBAT_ONLY)
+priest.Click(priest.ns.L.MARKER,"CheckButton")
 assert(not priest.m.shown and not next(priest.timers))
 priest.emit("PLAYER_REGEN_DISABLED")
 assert(priest.m.shown and priest.timers[.2])

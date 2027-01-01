@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.1-beta.1 · Separate combat settings for the marker and glow
+
+- On the Marker tab, use the two Combat only checkboxes to control the marker and its range glow. Select only Glow to keep the marker visible in its normal color between fights.
+- The marker setting remains account-wide. Glow is saved per specialization and starts unchecked, including on upgrade. Both outlines and full marker colors follow it.
+- Range checks pause while the glow is hidden. You can still simulate distances in the preview outside combat.
+
 ### 1.9.0 · Marker gallery and range alerts
 
 - Open Settings → AddOns → CharPosition → Icons to choose from up to 18 markers, including six new designs for your character's feet. Save favorites, adjust rotation, size and position, and try a marker on your character for 10 seconds outside combat.
