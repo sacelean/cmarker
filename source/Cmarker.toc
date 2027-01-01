@@ -1,8 +1,18 @@
 ## Interface: 120107
 ## Title: CharPosition
-## Notes: Arrow at your feet with optional range alerts and a live preview
+## Notes: Marker gallery, range alerts and a live preview
+## Notes-esES: Galería de marcadores, avisos de rango y vista previa en tiempo real
+## Notes-deDE: Symbolgalerie, Reichweitenwarnungen und Live-Vorschau
+## Notes-frFR: Galerie de marqueurs, alertes de portée et aperçu en temps réel
+## Notes-itIT: Galleria di indicatori, avvisi di portata e anteprima in tempo reale
+## Notes-ptBR: Galeria de marcadores, alertas de alcance e prévia em tempo real
+## Notes-ruRU: Галерея меток, оповещения о дистанции и предпросмотр в реальном времени
+## Notes-koKR: 표시 아이콘 모음, 거리 알림 및 실시간 미리보기
+## Notes-zhCN: 标记图库、距离提醒和实时预览
+## Notes-zhTW: 標記圖庫、距離提醒與即時預覽
+## Notes-esMX: Galería de marcadores, avisos de rango y vista previa en tiempo real
 ## Author: sacelean
-## Version: 1.8.1
+## Version: 1.9.0
 ## SavedVariables: CharacterMarkerDB
 ## SavedVariablesPerCharacter: CMarkerMeleeDB
 ## IconAtlas: CovenantSanctum-Renown-Arrow-Depressed
@@ -18,6 +28,14 @@
 ## Category-zhCN: 战斗
 ## Category-zhTW: 戰鬥
 
-MeleeRange.lua
+Locales.lua
+CasterRange.lua
+Settings.lua
+Range.lua
+MarkerIcons.lua
+FootMarkers.lua
+MarkerRenderer.lua
+MarkerPosition.lua
 Cmarker.lua
+IconGallery.lua
 CharacterMarkerOptions.lua

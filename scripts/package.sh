@@ -1,6 +1,7 @@
-# Shared by build, install and publish. Run from the repository root.
+# Shared by build, install and publish. Resolve paths relative to this script.
 readonly ADDON_NAME=Cmarker
-readonly SOURCE_DIR="$PWD/source"
+package_root=$(cd -P -- "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
+readonly SOURCE_DIR="$package_root/source"
 readonly TOC_FILE="$SOURCE_DIR/$ADDON_NAME.toc"
 
 fail() { printf '%s\n' "$*" >&2; exit 1; }
@@ -10,6 +11,7 @@ read_toc_field() {
 }
 
 load_package() {
+    [[ -d "$SOURCE_DIR" && ! -L "$SOURCE_DIR" ]] || fail "Invalid source directory: $SOURCE_DIR"
     local tocs=("$SOURCE_DIR"/*.toc) file
     [[ ${#tocs[@]} == 1 && ${tocs[0]} == "$TOC_FILE" && -f "$TOC_FILE" && ! -L "$TOC_FILE" ]] ||
         fail "Expected only $ADDON_NAME.toc in source/"

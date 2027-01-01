@@ -1,218 +1,17 @@
 local _, ns = ...
-local melee = ns.melee
+local icons, range = ns.icons, ns.range
+local marker
 
--- Defaults
-local DEFAULT_SIZE    = 47
-local DEFAULT_YOFFSET = -75
-local ROTATION        = 3 * math.pi / 2
-local SECOND_ARROW_OVERLAP_FACTOR = 0.9
-local SECOND_ARROW_WIDTH_FACTOR = 0.45
-local SECOND_ARROW_HEIGHT_FACTOR = 1.1
-
-local function GetSecondArrowYOffset(size)
-    local s = size or DEFAULT_SIZE
-    -- Scale overlap with marker size so both arrows remain visually attached.
-    return math.floor((s * SECOND_ARROW_OVERLAP_FACTOR) + 0.5)
+function ns.Redraw()
+    if marker and marker:IsShown() then ns.Draw(marker,range.state) end
 end
 
--- Zoom offset calibration (hyperbolic curve: a/zoom + b)
--- Fitted on 4 real in-game data points:
---   zoom 27.5 -> -85.6  |  zoom 21.5 -> -104.4
---   zoom 12.5 -> -175.0 |  zoom  6.5 -> -318.8
-local ZOOM_MIN         = 4.5
-local HYPERBOLA_A      = -1989.9531
-local HYPERBOLA_B      = -13.3723
-
-local function InitializeDB()
-    if type(CharacterMarkerDB) ~= "table" then CharacterMarkerDB = {} end
-    if CharacterMarkerDB.size == nil then CharacterMarkerDB.size = DEFAULT_SIZE end
-    if CharacterMarkerDB.xOffset == nil then CharacterMarkerDB.xOffset = 0 end
-    if CharacterMarkerDB.yOffset == nil then CharacterMarkerDB.yOffset = 0 end
-    if CharacterMarkerDB.enabled == nil then CharacterMarkerDB.enabled = true end
-    if CharacterMarkerDB.onlyCombat == nil then CharacterMarkerDB.onlyCombat = false end
-    if CharacterMarkerDB.autoOffset == nil then CharacterMarkerDB.autoOffset = true end
-    if CharacterMarkerDB.mountOffset == nil then CharacterMarkerDB.mountOffset = 0 end
-    if CharacterMarkerDB.useCustomColor == nil then CharacterMarkerDB.useCustomColor = false end
-    if CharacterMarkerDB.customColor == nil then CharacterMarkerDB.customColor = { r=1, g=1, b=1 } end
-    if CharacterMarkerDB.doubleArrow == nil then CharacterMarkerDB.doubleArrow = false end
-    if CharacterMarkerDB.useSecondCustomColor == nil then CharacterMarkerDB.useSecondCustomColor = false end
-    if CharacterMarkerDB.secondCustomColor == nil then CharacterMarkerDB.secondCustomColor = { r=1, g=1, b=1 } end
+local function SyncRange()
+    local before = range.state
+    range.Sync()
+    -- A state transition already redrew the marker in Publish.
+    if before == range.state then ns.Redraw() end
 end
-
--- Official WoW class colors (exact 0.0-1.0 values)
-local CLASS_COLORS = {
-    WARRIOR     = { r=0.78, g=0.61, b=0.43 },  -- #C69B6D
-    PALADIN     = { r=0.96, g=0.55, b=0.73 },  -- #F48CBA
-    HUNTER      = { r=0.67, g=0.83, b=0.45 },  -- #AAD372
-    ROGUE       = { r=1.00, g=0.96, b=0.41 },  -- #FFF468
-    PRIEST      = { r=1.00, g=1.00, b=1.00 },  -- #FFFFFF
-    DEATHKNIGHT = { r=0.77, g=0.12, b=0.23 },  -- #C41E3A
-    SHAMAN      = { r=0.00, g=0.44, b=0.87 },  -- #0070DD
-    MAGE        = { r=0.25, g=0.78, b=0.92 },  -- #3FC7EB
-    WARLOCK     = { r=0.53, g=0.53, b=0.93 },  -- #8788EE
-    MONK        = { r=0.00, g=1.00, b=0.60 },  -- #00FF98
-    DRUID       = { r=1.00, g=0.49, b=0.04 },  -- #FF7C0A
-    DEMONHUNTER = { r=0.64, g=0.19, b=0.79 },  -- #A330C9
-    EVOKER      = { r=0.20, g=0.58, b=0.50 },  -- #33937F
-}
-
-local marker = nil
-local zoomTicker = nil
-
-local function GetClassColor()
-    local _, classToken = UnitClass("player")
-    if not classToken then return 1, 1, 1 end
-    
-    local src = (CUSTOM_CLASS_COLORS and CUSTOM_CLASS_COLORS[classToken])
-             or (RAID_CLASS_COLORS   and RAID_CLASS_COLORS[classToken])
-             or CLASS_COLORS[classToken]
-             or { r=1, g=1, b=1 }
-    
-    -- Ensure we always return valid numbers
-    return (src.r or 1), (src.g or 1), (src.b or 1)
-end
-
--- Calculate offset based on current zoom (calibrated hyperbolic curve)
-local function CalcOffsetFromZoom()
-    local zoom = GetCameraZoom() or ZOOM_MIN
-    zoom = math.max(zoom, ZOOM_MIN)
-    return HYPERBOLA_A / zoom + HYPERBOLA_B
-end
-
-local function RepositionMarker()
-    if not marker then return end
-    local xOffset = CharacterMarkerDB.xOffset or 0
-    local mountDelta = IsMounted() and (CharacterMarkerDB.mountOffset or 0) or 0
-    local yOffset
-    if CharacterMarkerDB.autoOffset then
-        yOffset = CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0) + mountDelta
-    else
-        yOffset = (CharacterMarkerDB.yOffset or DEFAULT_YOFFSET) + mountDelta
-    end
-    marker:ClearAllPoints()
-    marker:SetPoint("CENTER", UIParent, "CENTER", xOffset, yOffset)
-end
-
-local function StartZoomTicker()
-    if zoomTicker then return end
-    -- Update position 2 times per second while the addon is active
-    zoomTicker = C_Timer.NewTicker(0.5, function()
-        if marker and marker:IsShown() and CharacterMarkerDB.autoOffset then
-            RepositionMarker()
-        end
-    end)
-end
-
-local function StopZoomTicker()
-    if zoomTicker then
-        zoomTicker:Cancel()
-        zoomTicker = nil
-    end
-end
-
--- Both the panel and live marker use the same atlas and geometry.
-local function Arrow(parent, layer)
-    local tex = parent:CreateTexture(nil, layer)
-    if not pcall(tex.SetAtlas, tex, "CovenantSanctum-Renown-Arrow-Depressed") then
-        tex:SetTexture("Interface\\BUTTONS\\Arrow-Down-Up")
-    end
-    tex:SetDesaturated(true)
-    tex:SetRotation(ROTATION)
-    return tex
-end
-
-function ns.CreateMarker(parent, name)
-    local f = CreateFrame("Frame", name, parent)
-    f:EnableMouse(false)
-    f.tex = Arrow(f, "ARTWORK")
-    f.tex:SetAllPoints(f)
-    f.tex2 = Arrow(f, "ARTWORK")
-    return f
-end
-
--- Use only the icon's alpha for the outline. Tinting the atlas itself
--- multiplies the desired color by its dark shadow on every shifted copy.
-local function SetOutline(parent, tex, color, width)
-    if not color then
-        if tex.rim then
-            for _, edge in ipairs(tex.rim) do edge:Hide() end
-        end
-        return
-    end
-    if not tex.rim then
-        tex.rim = {}
-        for i=1,8 do
-            local edge = parent:CreateTexture(nil, "BORDER")
-            local mask = parent:CreateMaskTexture()
-            mask:SetAllPoints(edge)
-            edge:AddMaskTexture(mask)
-            edge.cmMask = mask
-            tex.rim[i] = edge
-        end
-    end
-    local atlas = tex:GetAtlas()
-    local file = not atlas and tex:GetTexture()
-    local rotation = tex:GetRotation() or 0
-    for i, edge in ipairs(tex.rim) do
-        local mask = edge.cmMask
-        edge:SetColorTexture(color.r, color.g, color.b, 1)
-        if edge.cmSource ~= (atlas or file) then
-            if atlas then
-                mask:SetAtlas(atlas, false)
-            else
-                mask:SetTexture(file, "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
-                mask:SetTexCoord(0,1,0,1)
-            end
-            edge.cmSource = atlas or file
-            edge.cmAngle = nil
-        end
-        if edge.cmAngle ~= rotation then
-            mask:SetRotation(rotation)
-            edge:SetRotation(rotation)
-            edge.cmAngle = rotation
-        end
-        if edge.cmWidth ~= width then
-            local angle = i * math.pi / 4
-            local x,y = width * math.cos(angle), width * math.sin(angle)
-            edge:ClearAllPoints()
-            edge:SetPoint("TOPLEFT", tex, "TOPLEFT", x, y)
-            edge:SetPoint("BOTTOMRIGHT", tex, "BOTTOMRIGHT", x, y)
-            edge.cmWidth = width
-        end
-        edge:Show()
-    end
-end
-
-function ns.Draw(f, state, scale)
-    local db, p = CharacterMarkerDB, melee.profile
-    local h = db.size * (scale or 1)
-    f:SetSize(h/2, h)
-    f.tex2:ClearAllPoints()
-    f.tex2:SetPoint("TOP", f.tex, "BOTTOM", 0, GetSecondArrowYOffset(h))
-    f.tex2:SetSize(h * SECOND_ARROW_WIDTH_FACTOR, h * SECOND_ARROW_HEIGHT_FACTOR)
-    local tint = melee.Tint(state)
-    local rim = p.border and tint
-    local width = p.width * (scale or 1)
-    local base = db.useCustomColor and db.customColor
-    if not p.border and tint then base = tint end
-    if base then f.tex:SetVertexColor(base.r, base.g, base.b)
-    else f.tex:SetVertexColor(GetClassColor()) end
-    SetOutline(f, f.tex, rim, width)
-    if db.doubleArrow then
-        f.tex2:Show()
-        local second = db.useSecondCustomColor and db.secondCustomColor or base
-        if second then f.tex2:SetVertexColor(second.r, second.g, second.b)
-        else f.tex2:SetVertexColor(GetClassColor()) end
-    else
-        f.tex2:Hide()
-    end
-    SetOutline(f, f.tex2, db.doubleArrow and rim, width)
-end
-
-local function ResizeMarker()
-    if marker then ns.Draw(marker, melee.state) end
-end
-ns.Redraw = ResizeMarker
 
 local function Enable()
     if not marker then
@@ -222,20 +21,26 @@ local function Enable()
         marker:SetFrameLevel(1)
     end
     marker:Show()
-    melee.Sync()
-    ResizeMarker()
-    RepositionMarker()
-    if CharacterMarkerDB.autoOffset then StartZoomTicker() else StopZoomTicker() end
+    SyncRange()
+    ns.SyncPosition()
 end
 
 local function Disable()
     if marker then marker:Hide() end
-    melee.Sync()
-    StopZoomTicker()
+    range.Sync()
+    ns.SyncPosition()
 end
 
-function ns.Apply()
-    if CharacterMarkerDB.enabled and (not CharacterMarkerDB.onlyCombat or InCombatLockdown()) then
+-- Cosmetic edits never change range subscriptions or sample a unit.
+function ns.Apply(change)
+    if change == "position" then
+        ns.SyncPosition()
+    elseif change == "appearance" or change == "icon" then
+        ns.Redraw()
+        if change == "icon" then ns.SyncPosition() end
+    elseif change == "range" then
+        SyncRange()
+    elseif CharacterMarkerDB.enabled and (not CharacterMarkerDB.onlyCombat or ns.inCombat) then
         Enable()
     else
         Disable()
@@ -243,116 +48,107 @@ function ns.Apply()
     if ns.SyncOptions then ns.SyncOptions() end
 end
 
-function ns.ResetGeneral()
-    wipe(CharacterMarkerDB)
-    InitializeDB()
-end
-
 local ev = CreateFrame("Frame")
 for _, event in ipairs({"PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_DISABLED",
-    "PLAYER_REGEN_ENABLED", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_LOGOUT",
+    "PLAYER_REGEN_ENABLED", "PLAYER_MOUNT_DISPLAY_CHANGED", "PLAYER_LOGOUT", "PLAYER_LEAVING_WORLD",
     "PLAYER_SPECIALIZATION_CHANGED"}) do ev:RegisterEvent(event) end
 
 ev:SetScript("OnEvent", function(_, event, unit)
-    if event == "PLAYER_LOGOUT" then Disable(); return end
+    if event == "PLAYER_LOGOUT" then icons.Stop(); Disable(); return end
+    if event == "PLAYER_LEAVING_WORLD" then icons.Stop(); return end
     if event == "PLAYER_MOUNT_DISPLAY_CHANGED" then
-        if marker and marker:IsShown() then RepositionMarker() end
+        if range.profile then ns.SyncPosition() end
         return
     end
-    if event == "PLAYER_SPECIALIZATION_CHANGED" and unit ~= "player" then return end
-    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_SPECIALIZATION_CHANGED" then
-        InitializeDB()
-        melee.Initialize()
+    if event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
+        -- Lockdown can still be false during PLAYER_REGEN_DISABLED.
+        ns.inCombat = event == "PLAYER_REGEN_DISABLED"
+        if ns.inCombat then icons.Stop() end
+        if not range.profile then return end
+        if not CharacterMarkerDB.onlyCombat then
+            ns.SyncOptions()
+            return
+        end
+    elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
+        if unit ~= "player" then return end
+        ns.InitializeSettings()
+    elseif event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then
+        -- Login and world entry can occur in the middle of a fight.
+        ns.inCombat = InCombatLockdown()
+        ns.InitializeSettings()
     end
-    if melee.profile then ns.Apply() end
+    ns.Apply()
 end)
 
--- Slash commands
+-- Keep command tokens stable for macros in every client language.
+local L = ns.L
+function ns.Message(label,...)
+    print("|cFF00FFFF[CMarker]|r "..label,...)
+end
+
+function ns.ToggleText(value)
+    return value and L.ENABLED or L.DISABLED
+end
+
 SLASH_CMARKER1 = "/cmarker"
 SlashCmdList["CMARKER"] = function(input)
     local msg = (input or ""):match("^%s*(.-)%s*$"):lower()
 
-    if msg == "on" then
-        CharacterMarkerDB.enabled = true
+    if msg == "on" or msg == "off" then
+        CharacterMarkerDB.enabled = msg == "on"
         ns.Apply()
-        print("|cFF00FFFF[CMarker]|r Enabled")
-
-    elseif msg == "off" then
-        CharacterMarkerDB.enabled = false
-        Disable()
-        print("|cFF00FFFF[CMarker]|r Disabled")
+        ns.Message(ns.ToggleText(CharacterMarkerDB.enabled))
 
     elseif msg == "combat" then
         CharacterMarkerDB.onlyCombat = not CharacterMarkerDB.onlyCombat
         ns.Apply()
-        print("|cFF00FFFF[CMarker]|r Combat only:", CharacterMarkerDB.onlyCombat and "ON" or "OFF")
+        ns.Message(L.COMBAT_ONLY,ns.ToggleText(CharacterMarkerDB.onlyCombat))
 
     elseif msg == "auto" then
         CharacterMarkerDB.autoOffset = not CharacterMarkerDB.autoOffset
-        if CharacterMarkerDB.autoOffset and marker and marker:IsShown() then
-            StartZoomTicker()
-        else
-            StopZoomTicker()
-        end
-        RepositionMarker()
-        print("|cFF00FFFF[CMarker]|r Auto offset:", CharacterMarkerDB.autoOffset and "ON" or "OFF")
+        ns.Apply("position")
+        ns.Message(L.AUTO_OFFSET,ns.ToggleText(CharacterMarkerDB.autoOffset))
 
     elseif msg:match("^size%s+%d+") then
         local n = tonumber(msg:match("%d+"))
         if n and n >= 10 and n <= 200 then
             CharacterMarkerDB.size = n
-            ResizeMarker()
-            print("|cFF00FFFF[CMarker]|r Size:", n, "(default: "..DEFAULT_SIZE..")")
+            ns.Apply("appearance")
+            ns.Message(L.SIZE,n,"("..L.DEFAULT.." "..ns.DEFAULT_SIZE..")")
         else
-            print("|cFF00FFFF[CMarker]|r Size must be between 10 and 200")
+            ns.Message(L.SIZE_ERROR)
         end
 
     elseif msg:match("^offset%s+") then
         local n = tonumber(msg:match("offset%s+(%-?%d+)"))
         if n then
             CharacterMarkerDB.yOffset = n
-            RepositionMarker()
-            if CharacterMarkerDB.autoOffset then
-                print("|cFF00FFFF[CMarker]|r Offset delta:", n, "(added on top of auto)")
-            else
-                print("|cFF00FFFF[CMarker]|r Offset:", n)
-            end
+            ns.Apply("position")
+            ns.Message(CharacterMarkerDB.autoOffset and L.EXTRA_OFFSET or L.OFFSET,n)
         else
-            print("|cFF00FFFF[CMarker]|r Usage: /cmarker offset -80")
+            ns.Message(L.USAGE,"/cmarker offset -80")
         end
 
     elseif msg == "pos" then
-        if marker then
-            print("|cFF00FFFF[CMarker]|r autoOffset:", tostring(CharacterMarkerDB.autoOffset))
-            print("|cFF00FFFF[CMarker]|r current zoom:", GetCameraZoom())
-            print("|cFF00FFFF[CMarker]|r auto offset:", CalcOffsetFromZoom())
-            print("|cFF00FFFF[CMarker]|r manual delta:", CharacterMarkerDB.yOffset or 0)
-            print("|cFF00FFFF[CMarker]|r total offset:", CalcOffsetFromZoom() + (CharacterMarkerDB.yOffset or 0))
-            print("|cFF00FFFF[CMarker]|r combatOnly:", tostring(CharacterMarkerDB.onlyCombat))
-            local point, _, rpoint, x, y = marker:GetPoint(1)
-            print("|cFF00FFFF[CMarker]|r GetPoint:", tostring(point), tostring(rpoint), "x="..tostring(x), "y="..tostring(y))
-        else
-            print("|cFF00FFFF[CMarker]|r Marker does not exist yet")
-        end
+        ns.PrintPosition(marker)
 
     elseif msg == "reset" then
         ns.ResetGeneral()
-        melee.Reset()
+        range.Reset()
         ns.Apply()
-        print("|cFF00FFFF[CMarker]|r Settings reset to defaults")
+        ns.Message(L.RESET_DONE)
 
     else
-        print("|cFF00FFFF[CMarker]|r Commands:")
-        print("  /cmarker on / off")
-        print("  /cmarker combat           (toggle combat only mode)")
-        print("  /cmarker auto             (toggle automatic zoom-based offset, on by default)")
-        print("  /cmarker size <10-200>    (default: "..DEFAULT_SIZE..")")
-        print("  /cmarker offset <number>  (manual offset / delta when auto is on)")
-        print("  /cmarker pos              (diagnostics)")
-        print("  /cmarker reset")
+        ns.Message(L.COMMANDS)
+        print("  /cmarker on / off",L.ENABLE_MARKER)
+        print("  /cmarker combat",L.COMBAT_ONLY)
+        print("  /cmarker auto",L.AUTO_ZOOM)
+        print("  /cmarker size <10-200>",L.SIZE,"("..L.DEFAULT.." "..ns.DEFAULT_SIZE..")")
+        print("  /cmarker offset <"..L.NUMBER..">",L.OFFSET_HELP)
+        print("  /cmarker pos",L.DIAGNOSTICS)
+        print("  /cmarker reset",L.RESET_ALL)
     end
 
-    if ns.SyncOptions then ns.SyncOptions() end
     local eb = (SELECTED_CHAT_FRAME and SELECTED_CHAT_FRAME.editBox) or ChatFrame1EditBox
     if eb and eb.IsShown and eb:IsShown() then
         eb:ClearFocus(); eb:SetText(""); eb:Hide()
