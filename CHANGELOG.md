@@ -116,6 +116,12 @@
 - Apply saves the icon, rotation and scale for the account. Test colors and the double marker preview leave existing preferences alone. Select Original and Apply to return to the original arrow.
 - This test build uses the same Cmarker folder as 1.8.0. Install one version at a time.
 
+### 1.8.1 · Visible range outlines
+
+- Draw the outline in solid color using the marker silhouette as a mask. The icon's dark shadow no longer tints each outline layer.
+- Keep the existing marker fill, double marker colors and 1–5 px width. The preview and live marker use the same rendering code.
+- Show when the live alert is paused outside combat. Preview buttons remain available.
+
 ### 1.8.0 · Range alerts and live marker preview
 
 - Configure the marker and range alerts in Settings → AddOns → CharPosition. Spanish and English panels include a separate preview and live status.
