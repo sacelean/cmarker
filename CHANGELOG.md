@@ -1,5 +1,11 @@
 # CharPosition changelog
 
+### 1.9.0-beta.17 · Range defaults by specialization
+
+- Start new and reset profiles in Caster / Healer for ranged damage and healing specializations, or Melee for tanks and melee damage. Keep saved profiles and manual choices on specialization changes.
+- Default Caster / Healer to Auto (about 5 yd). Spells with a longer minimum still raise the threshold. Proximity stays at 8 yd.
+- Keep the existing alert toggle behavior. To change a saved caster threshold, select Auto in the Close menu.
+
 ### 1.9.0-beta.16 · Optimal range indicator
 
 - Keep the normal marker color without a range outline when there is no reference or the check is unavailable.

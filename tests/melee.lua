@@ -1,5 +1,5 @@
 -- Lua 5.1. Run all suites or one by name, e.g. lua tests/melee.lua position.
-local suites = {"range","settings","gallery","position","caster","performance"}
+local suites = {"range","specializations","settings","gallery","position","caster","performance"}
 local ran = false
 for _,name in ipairs(suites) do
     if not arg[1] or arg[1]==name then

@@ -16,7 +16,7 @@ local function RGB(c, fallback)
     return {r=c.r,g=c.g,b=c.b}
 end
 
-local defaults = {
+local generalDefaults = {
     size=ns.DEFAULT_SIZE, xOffset=0, yOffset=0, mountOffset=0,
     enabled=true, onlyCombat=false, autoOffset=true, doubleArrow=false,
     useCustomColor=false, useSecondCustomColor=false,
@@ -26,7 +26,7 @@ local function InitializeDB()
     if type(CharacterMarkerDB) ~= "table" then CharacterMarkerDB = {} end
     local db = CharacterMarkerDB
     ns.icons.Migrate(db)
-    for key,value in pairs(defaults) do
+    for key,value in pairs(generalDefaults) do
         if db[key] == nil then db[key] = value end
     end
     db.customColor = db.customColor or {r=1,g=1,b=1}
@@ -40,13 +40,37 @@ function ns.ResetGeneral()
     InitializeDB()
 end
 
+-- Healers and ranged damage dealers. Keep tanks, melee and unknown specs
+-- on melee. Only seed a profile when it is created or explicitly reset.
+local casterSpecs = {
+    [62]=true, [63]=true, [64]=true,       -- Mage
+    [65]=true,                             -- Holy Paladin
+    [102]=true, [105]=true,                -- Balance, Restoration
+    [253]=true, [254]=true,                -- Beast Mastery, Marksmanship
+    [256]=true, [257]=true, [258]=true,    -- Priest
+    [262]=true, [264]=true,                -- Elemental, Restoration
+    [265]=true, [266]=true, [267]=true,    -- Warlock
+    [270]=true,                            -- Mistweaver
+    [1467]=true, [1468]=true, [1473]=true, -- Evoker
+    [1480]=true,                           -- Devourer
+}
+
+-- Zero uses the existing automatic check for the selected mode.
+local presets = {
+    caster    = {yards=0, inside=colors.orange, outside=colors.red},
+    melee     = {yards=0, inside=colors.green,  outside=colors.red},
+    proximity = {yards=8, inside=colors.red,    outside=colors.green},
+}
+
 local function NewProfile(old)
     old = old or {}
+    local preset = casterSpecs[range.specID] and "caster" or "melee"
+    local defaults = presets[preset]
     return {
-        enabled = old.enabled == true, preset = "melee",
-        unit = "target", yards = 0, border = old.enabled == nil, width = 3,
-        inRange = RGB(old.inRange, colors.green),
-        outOfRange = RGB(old.outOfRange, colors.red),
+        enabled = old.enabled == true, preset = preset,
+        unit = "target", yards = defaults.yards, border = old.enabled == nil, width = 3,
+        inRange = RGB(old.inRange, defaults.inside),
+        outOfRange = RGB(old.outOfRange, defaults.outside),
         baseIn = false, baseOut = false,
     }
 end
@@ -83,13 +107,13 @@ end
 
 function range.Preset(preset)
     local p = range.profile
-    local ranged = preset ~= "melee"
+    local defaults = presets[preset]
     if p.preset == preset then return end
     p.palettes = p.palettes or {}
     p.palettes[p.preset] = {inRange=p.inRange, outOfRange=p.outOfRange,
         baseIn=p.baseIn, baseOut=p.baseOut}
     p.preset = preset
-    p.enabled, p.yards, p.border = true, ranged and 8 or 0, ranged
+    p.enabled, p.yards, p.border = true, defaults.yards, preset ~= "melee"
     local saved = p.palettes[preset]
     if saved then
         p.inRange, p.outOfRange = saved.inRange, saved.outOfRange
@@ -98,9 +122,8 @@ function range.Preset(preset)
         return
     end
     p.baseIn, p.baseOut = false, false
-    local inside = preset=="caster" and colors.orange or ranged and colors.red or colors.green
-    p.inRange = RGB(inside)
-    p.outOfRange = RGB(preset=="proximity" and colors.green or colors.red)
+    p.inRange = RGB(defaults.inside)
+    p.outOfRange = RGB(defaults.outside)
 end
 
 function range.Swap()

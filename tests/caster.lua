@@ -50,7 +50,8 @@ state("far")
 assert(s.reference.id==589)
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==100 then
-        w:SetValue(6); checkOutline(preview.tex,1,.46,.04)
+        w:SetValue(5); checkOutline(preview.tex,1,.46,.04)
+        w:SetValue(6); checkOutline(preview.tex,.15,1,.25)
         w:SetValue(30); checkOutline(preview.tex,.15,1,.25)
         w:SetValue(31); checkOutline(preview.tex,1,.15,.15)
     end
@@ -90,8 +91,8 @@ noOutline(m.tex)
 assert(not timers[.2])
 spec=256
 emit("PLAYER_SPECIALIZATION_CHANGED","player")
-assert(s.profile.preset~="caster")
-CheckPreset("Melee")
+assert(s.profile.preset=="caster" and s.profile.yards==0)
+CheckPreset("Caster / Healer")
 spec=257
 emit("PLAYER_SPECIALIZATION_CHANGED","player")
 assert(s.profile.preset=="caster" and s.profile.yards==15)
@@ -111,7 +112,7 @@ emit("PLAYER_SPECIALIZATION_CHANGED","player")
 CheckPreset("Proximidad")
 assert(legacy.outOfRange==savedColor and legacy.yards==20 and not legacy.enabled)
 Click("Restablecer rango")
-CheckPreset("Melee")
+CheckPreset("Caster / Healer")
 -- Discipline priest, current training dummy, automatic melee and full marker.
 assert(not combat and s.profile.combatOnly==nil)
 Click("Proximidad")

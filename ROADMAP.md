@@ -1,5 +1,10 @@
 # CharPosition
 
+## Valores iniciales por especialización · 1.9.0-beta.17
+
+- [x] Elegir Caster / Healer para sanadores y DPS a distancia, y Melee para tanques y DPS cuerpo a cuerpo al crear o restablecer el perfil. Conservar los perfiles guardados.
+- [x] Usar «Auto · ~5 yd» para Caster / Healer y mantener 8 yd en Proximidad.
+
 ## Aviso de rango y vista previa · 1.8.0
 
 - [x] Mantener el color habitual sin borde en «Sin referencia» en todos los modos. Mostrar verde en Caster / Healer a distancia óptima o con aliados en alcance. Respetar «Solo borde», «Flecha completa» y el color independiente de la segunda flecha.

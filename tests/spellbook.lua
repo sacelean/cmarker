@@ -1,4 +1,3 @@
-fresh()
 units.boss1,units.boss2="enemy","enemy"
 -- Spellbook fixtures use different maxima, a passive and an off-spec spell.
 Enum={SpellBookSpellBank={Player=0},SpellBookItemType={Spell=1}}
@@ -26,9 +25,13 @@ function C_Spell.IsSpellInRange(id,u)
     if probesByUnit[u]~=nil then return probesByUnit[u] end
     return spells[id]
 end
+fresh()
 Click("Rango")
 target("enemy")
 items.target,spells[585],spells[2061]=true,true,false
-Click("Caster / Healer")
+CheckPreset("Caster / Healer")
+assert(not s.profile.enabled and s.profile.yards==0)
+Click("Activar aviso de rango")
+assert(s.item==8149 and ns.caster.Limit(s.reference)==5)
 CheckPreset("Caster / Healer")
 assert(s.profile.preset=="caster" and #ns.caster.List("damage")==3 and s.reference.id==585)
