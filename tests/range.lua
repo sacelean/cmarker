@@ -38,11 +38,9 @@ target(nil)
 state("noReference")
 normal()
 Click("Solo borde")
-local rim=m.tex.rim[1]
-color(1,.8,0,rim)
-assert(rim.shown and m.tex2.rim[1].shown)
-checkOutline(m.tex,1,.8,0)
-checkOutline(m.tex2,1,.8,0)
+normal()
+noOutline(m.tex)
+noOutline(m.tex2)
 Click("Dentro")
 checkOutline(preview.tex,.2,.9,.3)
 checkOutline(preview.tex2,.2,.9,.3)
@@ -58,7 +56,8 @@ for _,w in ipairs(widgets) do
 end
 assert(neutralButtons==1)
 Click("Sin referencia")
-checkOutline(preview.tex,1,.8,0)
+noOutline(preview.tex)
+noOutline(preview.tex2)
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==100 then
         w:SetValue(1)
@@ -68,15 +67,16 @@ for _,w in ipairs(widgets) do
     end
 end
 state("noReference")
-color(1,.8,0,rim)
+noOutline(m.tex)
 target("enemy")
 state("near")
 normal()
+local rim=m.tex.rim[1]
 color(.2,.9,.3,rim)
 emit("SPELL_RANGE_CHECK_UPDATE",6552,secret,true)
 state("noReference")
-checkOutline(m.tex,1,.8,0)
-checkOutline(m.tex2,1,.8,0)
+noOutline(m.tex)
+noOutline(m.tex2)
 emit("SPELL_RANGE_CHECK_UPDATE",6552,true,true)
 state("near")
 Click("Habitual")

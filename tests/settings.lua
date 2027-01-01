@@ -32,7 +32,7 @@ for _,bad in ipairs({"blocked",secret}) do
     items.target=bad
     timers[.2]()
     state("noReference")
-    checkOutline(m.tex,1,.8,0)
+    noOutline(m.tex)
     normal()
     assert(timers[.2])
 end
@@ -40,7 +40,7 @@ end
 target(nil)
 state("noReference")
 assert(not timers[.2])
-checkOutline(m.tex,1,.8,0)
+noOutline(m.tex)
 target("enemy")
 assert(timers[.2])
 items.target=true
@@ -89,18 +89,19 @@ assert(s.profile.inRange==savedIn and s.profile.outOfRange==savedOut)
 for _,w in ipairs(widgets) do
     assert(not w.Text or w.Text.title~="Avisar solo en combate")
 end
+Click("Dentro")
 local testRim=preview.tex.rim[1]
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==5 then
         for width=1,5 do
             w:SetValue(width)
-            Click("Sin referencia")
+            Click("Dentro")
             assert(preview.tex.rim[1]==testRim)
             -- The double arrow is scaled to stay inside the preview after lowering it.
             local scale=preview.h/CharacterMarkerDB.size
             assert(math.abs(scale-17/(.375*CharacterMarkerDB.size))<.001)
             assert(math.abs(testRim.x-width*scale/math.sqrt(2)) < .001)
-            checkOutline(preview.tex,1,.8,0)
+            checkOutline(preview.tex,1,.15,.15)
         end
     end
 end
@@ -109,7 +110,7 @@ checkOutline(preview.tex,1,.15,.15)
 Click("Fuera")
 checkOutline(preview.tex,.15,1,.25)
 Click("Sin referencia")
-checkOutline(preview.tex,1,.8,0)
+noOutline(preview.tex)
 checkOutline(m.tex,.15,1,.25)
 assert(timers[.2] and m.shown)
 combat=true

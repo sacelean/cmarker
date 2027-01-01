@@ -97,7 +97,7 @@ end
 
 function range.Tint(state)
     local p = range.profile
-    if state == "noReference" and p.border then return ns.colors.gold end
+    if state == "safe" and p.preset == "caster" then return ns.colors.green end
     if state == "near" and not p.baseIn then return p.inRange end
     if state == "far" and not p.baseOut then return p.outOfRange end
 end

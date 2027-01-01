@@ -185,6 +185,10 @@ end
 function normal() color(.1,.2,.3) end
 function state(v) assert(s.state==v,s.state.." ~= "..v) end
 function target(v) units.target=v;emit("PLAYER_TARGET_CHANGED") end
+function noOutline(tex)
+    for _,edge in ipairs(tex.rim or {}) do assert(not edge.shown, "unexpected outline") end
+    for _,line in ipairs(tex.strokes or {}) do assert(not line.edge or not line.edge.shown) end
+end
 function checkOutline(tex,r,g,b)
     assert(#tex.rim==8)
     for _,edge in ipairs(tex.rim) do

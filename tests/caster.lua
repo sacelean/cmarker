@@ -4,7 +4,23 @@ checkOutline(m.tex,1,.46,.04)
 items.target=false
 timers[.2]()
 state("safe")
-assert(not m.tex.rim[1].shown)
+checkOutline(m.tex,.15,1,.25)
+Click("Óptima")
+checkOutline(preview.tex,.15,1,.25)
+Click("Flecha completa")
+color(.15,1,.25)
+color(.15,1,.25,preview.tex)
+noOutline(m.tex)
+noOutline(preview.tex)
+target(nil)
+state("noReference")
+color(1,1,1)
+Click("Sin referencia")
+color(1,1,1,preview.tex)
+target("enemy")
+Click("Solo borde")
+checkOutline(m.tex,.15,1,.25)
+noOutline(preview.tex)
 spells[585]=false
 timers[.2]()
 state("far")
@@ -19,13 +35,14 @@ assert(not m.tex.rim[1].shown)
 spells[585]=secret
 timers[.2]()
 state("noReference")
-checkOutline(m.tex,1,.8,0)
+noOutline(m.tex)
 target("ally")
 state("far")
 assert(s.reference.id==2061)
 spells[2061]=true
 timers[.2]()
 state("safe")
+checkOutline(m.tex,.15,1,.25)
 items.target,spells[589]=false,false
 target("enemy")
 menu["Dolor (0–30 yd)"]()
@@ -34,7 +51,7 @@ assert(s.reference.id==589)
 for _,w in ipairs(widgets) do
     if w.kind=="Slider" and w.max==100 then
         w:SetValue(6); checkOutline(preview.tex,1,.46,.04)
-        w:SetValue(30); assert(not preview.tex.rim[1].shown)
+        w:SetValue(30); checkOutline(preview.tex,.15,1,.25)
         w:SetValue(31); checkOutline(preview.tex,1,.15,.15)
     end
 end
@@ -58,6 +75,7 @@ items.boss1,items.boss2=false,false
 probesByUnit.boss1,probesByUnit.boss2=true,false
 timers[.2]()
 state("safe")
+checkOutline(m.tex,.15,1,.25)
 items.boss2=true
 timers[.2]()
 state("near")
@@ -68,7 +86,7 @@ state("far")
 target(nil)
 menu["Objetivo actual"]()
 state("noReference")
-checkOutline(m.tex,1,.8,0)
+noOutline(m.tex)
 assert(not timers[.2])
 spec=256
 emit("PLAYER_SPECIALIZATION_CHANGED","player")

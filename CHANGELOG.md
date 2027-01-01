@@ -1,5 +1,10 @@
 # CharPosition changelog
 
+### 1.9.0-beta.16 · Optimal range indicator
+
+- Keep the normal marker color without a range outline when there is no reference or the check is unavailable.
+- Show green at confirmed optimal caster range and for allies within healing range. Respect outline and full-marker settings in game and in the preview.
+
 ### 1.9.0-beta.15 · Refactored marker and range modules
 
 - Separate profile migration, range sampling, drawing and positioning. Keep the existing settings, gallery, favorites and per-icon offsets.

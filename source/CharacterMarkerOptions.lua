@@ -4,7 +4,7 @@ local spanish = GetLocale() == "esES" or GetLocale() == "esMX"
 local function L(es, en) return spanish and es or en end
 
 local states = {
-    safe=L("Distancia cómoda","Comfortable distance"),
+    safe=L("Distancia óptima","Optimal distance"),
     inRangeOnly=L("En alcance · cercanía desconocida","In range · proximity unknown"),
     near=L("Dentro de rango","In range"), far=L("Fuera de rango","Out of range"),
     noReference=L("Sin referencia","No reference"),
@@ -306,11 +306,11 @@ local function Build()
         if range.profile.preset=="caster" then
             local limit=caster.Limit(caster.Get("damage"))
             hint:SetText(L("Enemigos cerca · ~","Enemies close · ~")..limit..
-                L(" yd. Color habitual a buena distancia. Aliados solo avisan fuera de alcance.",
-                  " yd. Normal color between limits. Allies only warn out of range."))
+                L(" yd. Verde a distancia óptima y con aliados en alcance.",
+                  " yd. Green at optimal range and for allies in range."))
         else
-            hint:SetText(L("Las yardas son aproximadas. Sin referencia, el borde se muestra en dorado.",
-                "Yards are approximate. With no reference the outline turns gold."))
+            hint:SetText(L("Las yardas son aproximadas. Sin referencia, se mantiene el color habitual sin borde.",
+                "Yards are approximate. With no reference, the marker keeps its normal color without an outline."))
         end
     end)
     Button(alerts,15,464,272,L("Restablecer rango","Reset range"),Action(range.Reset,"range"))
