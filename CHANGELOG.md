@@ -1,5 +1,12 @@
 # CharPosition changelog
 
+### 1.9.1 · Independent combat settings and slider fixes
+
+- In Settings → AddOns → CharPosition → Marker, each switch now has its own Combat only checkbox. To keep the marker visible between fights and see range colors only in combat, check Combat only next to Enable range alert and leave it unchecked next to Enable marker.
+- Marker settings apply across your account. Range alerts and their combat setting are saved per specialization. Existing settings are preserved, and the new range checkbox starts unchecked.
+- Range checks pause while the marker or its range colors are hidden. You can still simulate distances in the preview outside combat.
+- Fixed missing slider handles, including offsets and rotation set to zero. Border width stays visible but dimmed in Full arrow mode.
+
 ### 1.9.1-beta.3 · Visible slider handles
 
 - Position all ten slider handles when opening the settings, including offsets and rotation that start at zero. Saved values stay unchanged.
